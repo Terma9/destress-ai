@@ -51,3 +51,8 @@ example
 CLAUDE.md
 AGENTS.md
 .claude/
+
+# Throwaway test certificates for the Apple notification tests: generated for the tests,
+# they protect nothing (see the README in that folder). Tracked so the tests run on a fresh clone.
+!scripts/fixtures/apple/*.pem
+!scripts/fixtures/apple/*.key

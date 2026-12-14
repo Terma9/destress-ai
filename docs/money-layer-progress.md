@@ -4,7 +4,7 @@ Branch `money-layer`, started 2026-12-14 from `main` (0f722b2). Local only: noth
 
 ## Summary for the morning
 
-All ten items of the brief are done on the local stack, with tests and documentation: 12 commits on `money-layer`, 7 new migrations, 3 new Edge Functions, 130 unit tests and 322 checks against the local stack, all passing after a full rebuild of the local database. Nothing was pushed, deployed or run against the hosted project. OpenAI spending for the night: **$2.02** of the $3.00 cap.
+All ten items of the brief are done on the local stack, with tests and documentation: 13 commits on `money-layer`, 7 new migrations, 3 new Edge Functions, 130 unit tests and 322 checks against the local stack, all passing after a full rebuild of the local database. Nothing was pushed, deployed or run against the hosted project. OpenAI spending for the night: **$2.02** of the $3.00 cap.
 
 Start with [money-layer.md](money-layer.md); for talking about it, [money-layer-interview-notes.md](money-layer-interview-notes.md).
 
@@ -79,7 +79,7 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 23. **Simulated demo data for the statistics** (`npm run seed:stats-demo`): 150 users in the cost report's three profiles, written through the real recording function. It is in the local database now, marked with request ids starting `sim-`, and the report prints a note when it includes such rows. It is an illustration, not a measurement.
 24. **Revenue in the statistics is an estimate** from RevenueCat's events: price × (1 − tax − commission), with the percentages RevenueCat sends. Fine for margins, not for accounting.
 25. **How a refund request is answered** (my proposal, one function): not delivered or never used → refund in full; used a little → prorated; used half a month's AI budget or more → decline. Only for users who consented.
-26. **Test certificates in the repo** (`scripts/fixtures/apple/`): a throwaway chain generated with openssl so the tests can sign notifications. The two `.key` files there are test keys that protect nothing; the README in that folder says so.
+26. **Test certificates in the repo** (`scripts/fixtures/apple/`): a throwaway chain generated with openssl so the tests can sign notifications. The two `.key` files there are test keys that protect nothing; the README in that folder says so. The repo's `.gitignore` excludes `*.key` and `*.pem`, so I added an exception for that one folder; without it the Apple tests fail on a fresh clone (I caught this in the final check and verified with a fresh clone).
 27. **Apple's root is configured, not built in:** `APPLE_ROOT_CA_SHA256` must be set to the fingerprint of "Apple Root CA - G3" (download from apple.com/certificateauthority and run `openssl x509 -inform der -in AppleRootCA-G3.cer -noout -fingerprint -sha256`). I did not download it and did not want a fingerprint from memory in the code.
 28. **Alert thresholds** are textbook defaults (robust z-score 3.5, at least $1 above usual, seven days of history), not tuned on real data. Alerts go to the function log and the `cost_alerts` table; set `COST_ALERT_WEBHOOK_URL` (for example a Slack incoming webhook) to be told.
 29. **`npm run job:daily`** runs the daily job on the local stack (also for a range of days, or single steps), since nothing schedules it locally.
@@ -87,6 +87,7 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 31. **Suite runners:** `npm run test:money` runs the seven money-layer suites in a row (free, on the fakes); `npm run test:app:local` runs the app's six original suites against the local stack instead of the hosted project (live AI calls, about $0.50).
 32. **The reasoning-effort eval is new, small and mine** (`scripts/eval-effort.mjs`): the repo had no evals to reuse (the README lists them under "What's next"), so I wrote eight cases with rule checks for the one call where the setting matters most. It measures facts (numbers, risk level, language, topics), not tone.
 33. **`npm run lint` was never set up on `main`.** On its first run `expo lint` installs ESLint and writes a config file by itself. I ran it once during the final checks, saw that, and reverted it (no ESLint in `package.json`, no `eslint.config.js`). So the branch was checked with `npx tsc --noEmit` (clean) and `npm run check:functions` (clean), not with a linter.
+34. **Temporary copies of the functions' settings.** For the low-effort and cheaper-model measurements I had made two git-ignored copies of `supabase/functions/.env.local` with one or three extra lines (`.env.low.local`, `.env.economy.local`). They contained your OpenAI key, so I deleted them at the end; `.env.local` itself is untouched. To repeat a measurement, copy `.env.local`, add `LLM_REASONING_EFFORT=low` (or the three `LLM_*_MODEL` lines), and start the functions with `--env-file` pointing at the copy.
 
 ## Open questions for the owner
 
