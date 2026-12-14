@@ -10,6 +10,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { getEmbedder, getLLM } from '../_shared/llm/index.ts';
 import {
@@ -25,7 +26,7 @@ import { formatTranscript } from '../_shared/extraction.ts';
 import { INVALID_MESSAGES_ERROR, parseIntensity, parseMessages } from '../_shared/validation.ts';
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('untangle-plan', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('untangle-plan', metered('untangle-plan', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -105,5 +106,5 @@ export default {
       return Response.json({ error: 'Could not save the plan.' }, { status: 500 });
     }
     return Response.json({ id: data.id });
-    }, { prompt_version: PROMPT_VERSION })),
+    }), { prompt_version: PROMPT_VERSION })),
 };

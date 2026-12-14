@@ -19,6 +19,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { getEmbedder, getLLM } from '../_shared/llm/index.ts';
 import { type Chunk, topicChunks } from '../_shared/rag.ts';
@@ -33,7 +34,7 @@ import { fetchOpenPlans, type OpenPlan, planOutcomeUpdates } from '../_shared/un
 import { INVALID_MESSAGES_ERROR, parseDay, parseMessages } from '../_shared/validation.ts';
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('checkin-complete', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('checkin-complete', metered('checkin-complete', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -122,5 +123,5 @@ export default {
     const successes = outcomes.filter((o) => o.outcome === 'worked').map(({ id, title }) => ({ id, title }));
 
     return Response.json({ checkin, metrics, successes });
-  })),
+  }))),
 };

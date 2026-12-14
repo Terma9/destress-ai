@@ -12,6 +12,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { reviewComment } from '../_shared/community.ts';
@@ -20,7 +21,7 @@ import { getLLM } from '../_shared/llm/index.ts';
 const MAX_COMMENT = 1000;
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('community-comment', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('community-comment', metered('community-comment', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -64,5 +65,5 @@ export default {
       return Response.json({ error: 'Could not post your comment. Try again.' }, { status: 500 });
     }
     return Response.json({ comment: { ...data, is_mine: true, is_example: false } });
-    })),
+    }))),
 };

@@ -10,12 +10,13 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { getEmbedder } from '../_shared/llm/index.ts';
 import { indexMissing, searchCheckins } from '../_shared/rag.ts';
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('search-checkins', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('search-checkins', metered('search-checkins', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -37,5 +38,5 @@ export default {
       console.error('Search failed:', err);
       return Response.json({ error: 'Search failed. Try again.' }, { status: 502 });
     }
-    })),
+    }))),
 };

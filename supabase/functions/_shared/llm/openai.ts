@@ -41,10 +41,13 @@ const EXTENSIONS: Record<string, string> = {
 type Common = {
   apiKey: string;
   record?: RecordCall;
+  /** Another API address: the EU data-residency endpoint, a proxy, or the mock used in tests. */
+  baseURL?: string;
   fetch?: typeof fetch;
 };
 
-const clientOf = (config: Common) => new OpenAI({ apiKey: config.apiKey, ...(config.fetch ? { fetch: config.fetch } : {}) });
+const clientOf = (config: Common) =>
+  new OpenAI({ apiKey: config.apiKey, ...(config.baseURL ? { baseURL: config.baseURL } : {}), ...(config.fetch ? { fetch: config.fetch } : {}) });
 
 /** The usage block of a Responses API result. */
 type ResponsesUsage = {

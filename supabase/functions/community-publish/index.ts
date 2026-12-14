@@ -15,6 +15,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { indexExampleStories, reviewStory, storyDocument, storyMaterial } from '../_shared/community.ts';
@@ -26,7 +27,7 @@ const MAX_BODY = 4000;
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim().length <= max ? v.trim() : null);
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('community-publish', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('community-publish', metered('community-publish', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -128,5 +129,5 @@ export default {
       return Response.json({ error: 'Could not publish your story. Try again.' }, { status: 500 });
     }
     return Response.json({ ok: true });
-    })),
+    }))),
 };

@@ -38,6 +38,7 @@ export function getLLM(trace?: Recorder): LLMProvider {
     case 'openai':
       return createOpenAIProvider({
         apiKey: openAIKey(),
+        baseURL: Deno.env.get('OPENAI_BASE_URL') || undefined,
         chatModel: Deno.env.get('LLM_CHAT_MODEL') ?? 'gpt-5.5',
         extractModel: Deno.env.get('LLM_EXTRACT_MODEL') ?? 'gpt-5.5',
         analysisModel: Deno.env.get('LLM_ANALYSIS_MODEL') ?? 'gpt-5.5',
@@ -55,6 +56,7 @@ export function getTranscriber(trace?: Recorder): Transcriber {
     case 'openai':
       return createOpenAITranscriber({
         apiKey: openAIKey(),
+        baseURL: Deno.env.get('OPENAI_BASE_URL') || undefined,
         model: Deno.env.get('TRANSCRIBE_MODEL') ?? 'gpt-transcribe',
         record: trace?.record,
       });
@@ -70,6 +72,7 @@ export function getEmbedder(trace?: Recorder): Embedder {
     case 'openai':
       return createOpenAIEmbedder({
         apiKey: openAIKey(),
+        baseURL: Deno.env.get('OPENAI_BASE_URL') || undefined,
         model: Deno.env.get('EMBED_MODEL') ?? 'text-embedding-3-small',
         record: trace?.record,
       });

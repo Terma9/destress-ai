@@ -7,6 +7,7 @@ The important decisions behind Destress AI, each as a short record: what the sit
 - **AI design:** [12 Structured outputs](#12-structured-outputs-for-everything-the-app-reads) · [13 Code counts, the model interprets](#13-code-counts-the-model-interprets) · [14 Citations by label](#14-citations-by-short-label-validated-in-code) · [15 RAG in Postgres](#15-rag-with-pgvector-in-the-same-database) · [16 Topic chunks, small-to-big](#16-topic-chunks-with-small-to-big-retrieval) · [17 When to make a plan](#17-the-model-decides-when-its-ready-to-make-a-plan)
 - **Reliability and operations:** [18 Transactions](#18-saving-a-check-in-in-one-transaction) · [19 Quota](#19-a-daily-ai-quota-that-fails-closed) · [20 Tracing](#20-tracing-with-langfuse-without-an-sdk) · [21 Web demo](#21-a-web-demo-with-a-seeded-persona)
 - **Design:** [22 Calm, not "AI-looking"](#22-a-calm-design-that-doesnt-look-like-a-typical-ai-app)
+- **Money layer:** [23 Output cap](#23-an-output-cap-on-every-ai-call) · [24 Micro-USD](#24-money-as-whole-micro-usd) · [25 Cost log](#25-an-append-only-cost-log-with-dated-prices) · [26 Server-only money data](#26-money-data-is-server-only-via-the-service-role) · [27 Recording beside tracing](#27-cost-recording-beside-tracing-not-inside-it)
 
 ---
 
@@ -146,3 +147,39 @@ The important decisions behind Destress AI, each as a short record: what the sit
 - **Context:** Blue-purple gradients and sparkles everywhere read as "generic AI". A stress app should feel calm and human.
 - **Decision:** "Soft colour fields": ivory background, one colour per metric (clay for stress, indigo for sleep, sage for mood), DM Sans, rounded cards, gentle animations that respect reduce-motion. Sparkle marks only on AI-written content. No spinners: loading is a slowly breathing logo or soft dots, because a spinner signals hurry.
 - **Consequences:** A recognisable look; the colours carry meaning across the app (the chart, the calendar, the insight cards).
+
+---
+
+## Money layer
+
+Built for the step from a free demo to a paid subscription: one price, open-ended AI cost. The overview is in [money-layer.md](money-layer.md); the decisions given in advance (no separate billing service, no double-entry ledger, RevenueCat for payments, no Kafka) are listed there.
+
+### 23. An output cap on every AI call
+- **Context:** No call set `max_output_tokens`, so a single call had no upper cost bound. Output is the expensive side (gpt-5.5: $30 per 1M output tokens against $5 input), and reasoning tokens are billed as output without ever being shown.
+- **Decision:** Every text call sends a cap per task (`_shared/llm/limits.ts`): 3,000 tokens for a chat reply up to 12,000 for Weekly Insights. The cap covers reasoning and the visible answer together, so it is sized for both. Reasoning effort can be set per task with a secret, but is not sent by default, so behaviour is unchanged. A response cut off by the cap (`status: "incomplete"`) is handled explicitly: a structured answer fails with a clear error (cut-off JSON is useless), a chat reply that already started simply ends, and a chat reply with no text at all becomes a JSON error the app shows. That last case needed one change: the function now waits for the first chunk before it starts the streamed response.
+- **Alternatives:** One generous cap for everything (simple, but a chat reply would be allowed 12,000 tokens). Retrying a cut-off call with a higher cap (doubles the cost exactly when something is already wrong). Lowering the reasoning effort instead of capping (cheaper on average, but still no upper bound).
+- **Consequences:** The worst case of a call is known before it starts: input tokens × input price + cap × output price. The budget (decision 28) builds on that. A cap that is too tight shows up as `incomplete` rows in the cost log, so it can be found and raised with a secret, without a deploy.
+
+### 24. Money as whole micro-USD
+- **Context:** Costs per call are tiny (an embedding call is around $0.000001) and add up over millions of calls. Floating-point numbers can't represent most decimal fractions exactly, so sums drift.
+- **Decision:** All money is stored as a whole number of micro-USD (1 USD = 1,000,000 micro-USD) in `bigint` columns. Prices are micro-USD per 1M tokens. A call's cost is calculated with integer arithmetic and rounded **up** once per call. USD because OpenAI bills in USD; EUR appears only in reports, with an explicit exchange rate.
+- **Alternatives:** `numeric` with fractions of a micro-USD (exact, but every consumer has to handle decimals). Cents (far too coarse: most calls would cost 0). Storing EUR (every row would depend on the exchange rate of its day).
+- **Consequences:** Sums are exact. Rounding up means the log can only be slightly above OpenAI's bill, by at most 1 micro-USD per call (1 million calls: at most $1), never below it.
+
+### 25. An append-only cost log with dated prices
+- **Context:** Token usage was measured per call but only sent to Langfuse; the database never saw it. To know what a user or a feature costs, the numbers have to be in our own database, and they have to stay explainable after a price change.
+- **Decision:** `ai_usage` gets one row per AI call (user, feature, task, model, input/cached/output/reasoning tokens, audio duration, cost, the price row used). Rows are only ever inserted: the server role has no update or delete right, and a trigger stops even the table owner. `model_prices` holds prices with `valid_from`/`valid_to`; a price change closes the old row and opens a new one, and a constraint makes overlapping prices impossible. The cost is calculated **in the database** when the row is written (`record_ai_usage`), from the price valid at that moment. Each call has a unique request id, so recording it twice stores it once. The old call-counter table that had the name `ai_usage` was renamed to `ai_daily_calls`.
+- **Alternatives:** Calculating the cost in the Edge Function (prices would live in code and need a deploy to change). Updating a running total per user instead of logging calls (no way to explain or re-check a total). Taking costs from Langfuse (a third-party service would be the source of truth for money, and it is deliberately allowed to fail).
+- **Consequences:** Any total can be re-derived from the rows. A model without a price row is still logged, with cost `null`, and shows up as "unpriced". Deleting an account keeps the cost rows but clears the user id. The log stores usage and cost only, never conversation content.
+
+### 26. Money data is server-only, via the service role
+- **Context:** Clients must never be able to write money data, or a manipulated client could erase its own costs or raise its own budget. Supabase offers two server-side patterns: `security definer` functions that a user may call, or the service role key that only Edge Functions hold.
+- **Decision:** Billing tables have RLS on and **no policies**, and all rights on them and on their functions are granted to `service_role` only. Edge Functions write through one shared admin client (`_shared/billing/admin.ts`) and pass the user id from the verified login token.
+- **Alternatives:** A `security definer` function callable by signed-in users, like the old `use_ai_quota()`. That worked for a counter that only ever goes up by one. For money, every parameter (cost, tokens, estimate) would have to be distrusted and re-validated inside the function, and one missed check is a way to write money data from a client.
+- **Consequences:** A user's login is never enough to read or write billing data; this is tested. It fits the existing code: publishing a story and posting a comment already use the service role for writes users must not do themselves. The service role key becomes more important to protect; it stays a Supabase secret.
+
+### 27. Cost recording beside tracing, not inside it
+- **Context:** The adapters already report every finished AI call through one callback (`RecordCall`). Tracing listens there. But tracing is switched off without Langfuse keys and fails open by design.
+- **Decision:** `metered()` wraps each function's handler and hands it a meter that is also the trace. Its `record()` forwards the call to tracing and writes it to the cost log. The write runs in the background (`EdgeRuntime.waitUntil`), is retried once, and never throws.
+- **Alternatives:** Recording inside `tracing.ts` (cost data would depend on Langfuse being configured). Awaiting the write before answering (the user would wait for bookkeeping, and a database hiccup would break the feature). An outbox table with a worker (more moving parts than one insert needs).
+- **Consequences:** Recording can't break or slow a request. If a write fails twice, the numbers are printed to the function log (`ai_usage_not_recorded`) and the daily reconciliation shows the gap against Langfuse and OpenAI. If the app disconnects mid-reply, the function keeps reading the model's answer to the end, because the token counts only arrive with the last event.

@@ -12,6 +12,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { indexExampleStories, storyDocument } from '../_shared/community.ts';
@@ -40,7 +41,7 @@ function dater(today: string) {
 }
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('seed-demo', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('seed-demo', metered('seed-demo', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -279,5 +280,5 @@ export default {
     }
 
     return Response.json({ inserted: inserted.length });
-    })),
+    }))),
 };

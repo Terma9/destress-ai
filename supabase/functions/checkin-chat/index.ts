@@ -12,6 +12,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced, type Trace } from '../_shared/tracing.ts';
 import { getEmbedder, getLLM, type ChatMessage } from '../_shared/llm/index.ts';
 import {
@@ -62,7 +63,7 @@ async function findRelated(
 }
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('checkin-chat', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('checkin-chat', metered('checkin-chat', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -152,5 +153,5 @@ export default {
 
     // Forward the model's text to the app as it arrives.
     return streamText(llm.streamChat({ task: 'checkin', system, messages: input }), 'checkin-chat');
-    })),
+    }))),
 };

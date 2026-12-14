@@ -10,6 +10,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { getTranscriber } from '../_shared/llm/index.ts';
 
@@ -17,7 +18,7 @@ import { getTranscriber } from '../_shared/llm/index.ts';
 const MAX_BYTES = 10 * 1024 * 1024;
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('transcribe', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('transcribe', metered('transcribe', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -47,5 +48,5 @@ export default {
       console.error('Transcription failed:', err);
       return Response.json({ error: "Couldn't transcribe the recording. Try again." }, { status: 502 });
     }
-    })),
+    }))),
 };

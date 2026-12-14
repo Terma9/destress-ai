@@ -10,6 +10,7 @@
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
+import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { getEmbedder, getLLM } from '../_shared/llm/index.ts';
 import { streamText } from '../_shared/stream.ts';
@@ -17,7 +18,7 @@ import { buildCalmPrompt, buildUntangleChatPrompt, loadPlanSession, loadUntangle
 import { INVALID_MESSAGES_ERROR, parseIntensity, parseMessages } from '../_shared/validation.ts';
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, traced('untangle-chat', async (req, ctx, trace) => {
+  fetch: withSupabase({ auth: 'user' }, traced('untangle-chat', metered('untangle-chat', async (req, ctx, trace) => {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
@@ -57,5 +58,5 @@ export default {
     }
 
     return streamText(llm.streamChat({ task: calm ? 'calm' : 'solve', system, messages }), calm ? 'calm-now' : 'stress-solving');
-    }, { prompt_version: PROMPT_VERSION })),
+    }), { prompt_version: PROMPT_VERSION })),
 };

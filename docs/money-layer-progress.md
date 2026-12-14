@@ -8,8 +8,8 @@ Branch `money-layer`, started 2026-12-14 from `main` (0f722b2). Local only: noth
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Cap every AI call | in progress |
-| 2 | Record the real cost of every AI call | not started |
+| 1 | Cap every AI call | done (code, 21 unit tests, decision 23); caps get re-checked against the measured reasoning tokens in item 3 |
+| 2 | Record the real cost of every AI call | done (migration, `metered()`, 9 unit tests, 59 checks in `npm run test:cost-log`, decisions 24-27) |
 | 3 | Cost report from the demo data | not started |
 | 4 | Budget instead of the call counter | not started |
 | 5 | Subscriptions via RevenueCat | not started |
