@@ -10,7 +10,7 @@
  * cheaper model near the budget, the 429 when paused, parallel requests.
  *
  * Costs nothing: no real AI call is made.
- * Run: npm run mock:openai, npm run functions:mock (each in its own terminal), then
+ * Run: npm run mocks, npm run functions:mock (each in its own terminal), then
  *      npm run test:budget
  */
 import { asServer, asUser, check, createUser, deleteUser, finish, fn, mock, rpc, section, signUp, usageOf, waitFor } from './lib/local.mjs';

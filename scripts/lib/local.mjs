@@ -4,7 +4,7 @@
  * touch the real project or its data.
  *
  * Setup once:   npx supabase start && npm run stack:env
- * For tests that call Edge Functions:  npm run mock:openai  and  npm run functions:mock
+ * For tests that call Edge Functions:  npm run mocks  and  npm run functions:mock
  */
 import { execFileSync } from 'node:child_process';
 
@@ -158,7 +158,7 @@ export const mock = {
     try {
       await this.reset();
     } catch {
-      console.error('The fake OpenAI is not running. Start it: npm run mock:openai');
+      console.error('The fake OpenAI is not running. Start it: npm run mocks');
       process.exit(1);
     }
   },

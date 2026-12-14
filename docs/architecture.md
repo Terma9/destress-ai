@@ -133,6 +133,7 @@ All in `supabase/functions/`, each wrapped in `withSupabase({ auth: 'user' })` (
 | `community-comment` | Moderates and anonymizes a comment, then saves it with the service role | structured output |
 | `transcribe` | Speech-to-text; the audio is never stored | speech-to-text |
 | `seed-demo` | Loads the demo persona Jonas into an empty account, relative to today's date | embed |
+| `revenuecat-webhook` | Called by RevenueCat, not by the app: stores each subscription event once, reads the user's current state from RevenueCat and saves it in `entitlements`. No user login; it checks RevenueCat's secret itself | none |
 
 **Shared modules** (`supabase/functions/_shared/`):
 
@@ -230,7 +231,7 @@ erDiagram
     }
 ```
 
-Every table has `user_id` (default `auth.uid()`) and RLS policies. Also: `story_reports` (3 reports hide a story), and the money-layer tables (`ai_usage` cost log, `model_prices`, `billing_plans`, budget counters; server-only, no user access; see [money-layer.md](money-layer.md)).
+Every table has `user_id` (default `auth.uid()`) and RLS policies. Also: `story_reports` (3 reports hide a story), and the money-layer tables (`ai_usage` cost log, `model_prices`, `billing_plans`, budget counters, the RevenueCat inbox `revenuecat_events`; server-only, no user access. `entitlements` (subscription state per user) is written only by the server, and a user can read their own row; see [money-layer.md](money-layer.md)).
 
 **Migrations** (`supabase/migrations/`) tell the story of the project in order: initial schema → Deep Dives → embeddings → topic chunks → Untangle → community → one check-in per day → Weekly Insights → plan history → blog + comments → AI quota → private demo stories → the check-in transaction → the money layer (cost log, budget, …).
 

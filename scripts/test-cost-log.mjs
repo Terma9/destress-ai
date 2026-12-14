@@ -7,7 +7,7 @@
  * that every AI call lands in the log with the right feature, tokens and cost.
  *
  * Costs nothing: no real AI call is made.
- * Run: npm run mock:openai, npm run functions:mock (each in its own terminal), then
+ * Run: npm run mocks, npm run functions:mock (each in its own terminal), then
  *      npm run test:cost-log
  */
 import { asServer, asUser, check, createUser, deleteUser, finish, fn, mock, psql, psqlFails, rpc, section, signUp, usageOf, waitFor } from './lib/local.mjs';

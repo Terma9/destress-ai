@@ -20,7 +20,7 @@
  *   GET  /__calls   what was called since the last reset (for assertions)
  *   POST /__reset   forget the calls
  *
- * Run: npm run mock:openai   (port 54399)
+ * Run: npm run mocks   (port 54399)
  */
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
