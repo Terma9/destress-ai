@@ -59,6 +59,8 @@
     "mock:openai": "node scripts/mock-openai.mjs",
     "functions:mock": "supabase functions serve --env-file supabase/functions/.env.mock",
     "functions:live": "supabase functions serve --env-file supabase/functions/.env.local",
+    "replay": "node --no-warnings --env-file=.env.stack.local scripts/replay-sessions.mjs",
+    "report:cost": "node scripts/cost-model.mjs",
     "test:cost-log": "node --env-file=.env.stack.local scripts/test-cost-log.mjs",
     "test:rls": "node --env-file=.env scripts/test-rls.mjs",
     "test:checkin": "node --env-file=.env scripts/test-checkin.mjs",

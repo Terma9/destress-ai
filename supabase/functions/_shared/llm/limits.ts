@@ -17,10 +17,23 @@
  * Source: https://developers.openai.com/api/docs/guides/reasoning
  * (section "Allocating space for reasoning").
  *
- * How the numbers were chosen: see docs/money-layer.md, "Caps per task". In
- * short: longest visible answer the task can produce (from its prompt rules
- * and schema, checked against the demo data) + the reasoning tokens measured
- * in the replayed demo sessions, times a safety margin, rounded up.
+ * How the numbers were chosen: about 4× the largest output (reasoning +
+ * answer) measured for the task when the demo sessions were replayed with
+ * live calls at the default effort, rounded up to the next 500, and never
+ * below 1,500. Measured on 2026-12-14 (docs/cost-report/replay-default.json):
+ *
+ *   task                  calls  largest output  of it reasoning   cap
+ *   chat (all three)         28             224              169  1500
+ *   json:checkin              3            1169              516  5000
+ *   json:deep_dives           1            2125             1552  9000
+ *   json:untangle_plan        2             761              443  3500
+ *   json:story_review         2             389              194  2000
+ *   json:comment_review       1              69               28  1500
+ *
+ * 4× because the sample is small and reasoning varies from call to call; a
+ * cap that turns out too tight shows up as status "incomplete" in ai_usage
+ * and is raised with a secret, without a deploy. Raising the reasoning
+ * effort above the default needs higher caps too.
  *
  * Reasoning effort: not set by default, so the model's own default applies
  * (gpt-5.5: medium), exactly as before this file existed. It can be set for
@@ -48,19 +61,19 @@ export type TaskKey =
 /** Token cap per task: reasoning + visible answer. */
 export const MAX_OUTPUT_TOKENS: Record<TaskKey, number> = {
   // Chat replies are 1–3 sentences by prompt rule (well under 150 tokens visible).
-  'chat:checkin': 3000,
-  'chat:calm': 3000,
-  'chat:solve': 3000,
+  'chat:checkin': 1500,
+  'chat:calm': 1500,
+  'chat:solve': 1500,
   // The check-in record: summary, up to 5 topics, plan outcomes, 120-word memory.
-  'json:checkin': 8000,
+  'json:checkin': 5000,
   // Weekly Insights: up to 3 patterns × 3 findings, read from up to 40 entries.
-  'json:deep_dives': 12000,
+  'json:deep_dives': 9000,
   // A plan: approach, 2–4 steps, up to 3 lessons with citations.
-  'json:untangle_plan': 8000,
+  'json:untangle_plan': 3500,
   // A blog post of 6–12 sentences plus the rule check.
-  'json:story_review': 6000,
+  'json:story_review': 2000,
   // A comment of at most 1000 characters, returned almost unchanged.
-  'json:comment_review': 3000,
+  'json:comment_review': 1500,
 };
 
 /** For a task that isn't in the table above: no call is ever sent without a cap. */

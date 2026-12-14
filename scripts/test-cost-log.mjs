@@ -190,7 +190,7 @@ log = await waitFor(async () => {
 }) ?? await usageOf(chatter.id);
 const cut = log.filter((r) => r.status === 'incomplete');
 check('cut-off calls are logged as "incomplete" (3 of them)', cut.length === 3, `${cut.length}`);
-check('and they are billed: the whole cap was used', cut.every((r) => r.cost_micro_usd > 0 && r.output_tokens >= 3000), cut.map((r) => r.output_tokens).join(', '));
+check('and they are billed: the whole cap was used', cut.every((r) => r.cost_micro_usd > 0 && r.output_tokens >= 1500), cut.map((r) => r.output_tokens).join(', '));
 const failedCall = log.find((r) => r.status === 'error' && r.task === 'chat');
 check('the failed call is logged as "error" and costs 0', failedCall?.cost_micro_usd === 0, failedCall?.cost_micro_usd);
 

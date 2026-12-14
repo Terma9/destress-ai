@@ -1,0 +1,1325 @@
+{
+  "label": "low",
+  "recorded_at": "2026-12-14T00:55:45.038Z",
+  "note": "Measured: usage and cost per AI call of replayed demo sessions, read from ai_usage. Costs in micro-USD. No conversation content.",
+  "run_cost_micro_usd": 470474,
+  "sessions": [
+    {
+      "session": "checkin-short",
+      "requests": 5,
+      "cost_micro_usd": 61162,
+      "steps": [
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2319
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 1752
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 1681
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2256
+        },
+        {
+          "function": "checkin-complete",
+          "status": 200,
+          "ms": 9252
+        }
+      ],
+      "calls": [
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1166,
+          "cached_input_tokens": 0,
+          "output_tokens": 31,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 6760,
+          "status": "ok",
+          "duration_ms": 1474,
+          "trace_id": "8e2bdaf918f85dec871a8edca9311b39"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 21,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 186,
+          "trace_id": "bdcba975de8a929bc5bcbd67adc6f7b6"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1514,
+          "cached_input_tokens": 0,
+          "output_tokens": 37,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 8680,
+          "status": "ok",
+          "duration_ms": 1490,
+          "trace_id": "bdcba975de8a929bc5bcbd67adc6f7b6"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 19,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 146,
+          "trace_id": "7ce0ff73c48af7f54261b18bbededaf9"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1555,
+          "cached_input_tokens": 0,
+          "output_tokens": 37,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 8885,
+          "status": "ok",
+          "duration_ms": 1463,
+          "trace_id": "7ce0ff73c48af7f54261b18bbededaf9"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 12,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 144,
+          "trace_id": "fd9d47404af44fe744a0b03d99e89e25"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1563,
+          "cached_input_tokens": 0,
+          "output_tokens": 85,
+          "reasoning_tokens": 41,
+          "audio_ms": 0,
+          "cost_micro_usd": 10365,
+          "status": "ok",
+          "duration_ms": 2052,
+          "trace_id": "fd9d47404af44fe744a0b03d99e89e25"
+        },
+        {
+          "feature": "checkin-complete",
+          "task": "json:checkin",
+          "model": "gpt-5.5",
+          "input_tokens": 1549,
+          "cached_input_tokens": 0,
+          "output_tokens": 624,
+          "reasoning_tokens": 105,
+          "audio_ms": 0,
+          "cost_micro_usd": 26465,
+          "status": "ok",
+          "duration_ms": 8265,
+          "trace_id": "0b27cee1cb7c02a890fa34f71fa340e0"
+        },
+        {
+          "feature": "checkin-complete",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 178,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 4,
+          "status": "ok",
+          "duration_ms": 163,
+          "trace_id": "0b27cee1cb7c02a890fa34f71fa340e0"
+        }
+      ]
+    },
+    {
+      "session": "checkin-resume",
+      "requests": 4,
+      "cost_micro_usd": 60043,
+      "steps": [
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 1214
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 1901
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2401
+        },
+        {
+          "function": "checkin-complete",
+          "status": 200,
+          "ms": 8377
+        }
+      ],
+      "calls": [
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 12,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 153,
+          "trace_id": "e46c096a9d9117dad3fa7d893581a949"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1729,
+          "cached_input_tokens": 0,
+          "output_tokens": 19,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 9215,
+          "status": "ok",
+          "duration_ms": 980,
+          "trace_id": "e46c096a9d9117dad3fa7d893581a949"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 30,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 145,
+          "trace_id": "e7238eee15fc43a2f9a63126c48240ed"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1796,
+          "cached_input_tokens": 0,
+          "output_tokens": 49,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 10450,
+          "status": "ok",
+          "duration_ms": 1687,
+          "trace_id": "e7238eee15fc43a2f9a63126c48240ed"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 13,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 147,
+          "trace_id": "e8d76d81cecf06bf2c5520f1ce783f19"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1900,
+          "cached_input_tokens": 0,
+          "output_tokens": 70,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 11600,
+          "status": "ok",
+          "duration_ms": 2198,
+          "trace_id": "e8d76d81cecf06bf2c5520f1ce783f19"
+        },
+        {
+          "feature": "checkin-complete",
+          "task": "json:checkin",
+          "model": "gpt-5.5",
+          "input_tokens": 1752,
+          "cached_input_tokens": 0,
+          "output_tokens": 667,
+          "reasoning_tokens": 78,
+          "audio_ms": 0,
+          "cost_micro_usd": 28770,
+          "status": "ok",
+          "duration_ms": 7935,
+          "trace_id": "79fe1ae5c83415c818921a0e6833fb70"
+        },
+        {
+          "feature": "checkin-complete",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 244,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 5,
+          "status": "ok",
+          "duration_ms": 359,
+          "trace_id": "79fe1ae5c83415c818921a0e6833fb70"
+        }
+      ]
+    },
+    {
+      "session": "calm-now",
+      "requests": 6,
+      "cost_micro_usd": 43982,
+      "steps": [
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 3644
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 2057
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 1620
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 2395
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 1977
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 1519
+        }
+      ],
+      "calls": [
+        {
+          "feature": "calm-now",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 26,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 227,
+          "trace_id": "1d5ce657e4d6109f7b9f918744e48747"
+        },
+        {
+          "feature": "calm-now",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1766,
+          "cached_input_tokens": 0,
+          "output_tokens": 116,
+          "reasoning_tokens": 21,
+          "audio_ms": 0,
+          "cost_micro_usd": 12310,
+          "status": "ok",
+          "duration_ms": 2467,
+          "trace_id": "1d5ce657e4d6109f7b9f918744e48747"
+        },
+        {
+          "feature": "calm-now",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 34,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 174,
+          "trace_id": "5542573a2910c8e6a54c580bd75d54c9"
+        },
+        {
+          "feature": "calm-now",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1826,
+          "cached_input_tokens": 0,
+          "output_tokens": 53,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 10720,
+          "status": "ok",
+          "duration_ms": 1826,
+          "trace_id": "5542573a2910c8e6a54c580bd75d54c9"
+        },
+        {
+          "feature": "calm-now",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 40,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 157,
+          "trace_id": "c684434ddbebd90871bf54f149865fad"
+        },
+        {
+          "feature": "calm-now",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1891,
+          "cached_input_tokens": 0,
+          "output_tokens": 34,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 10475,
+          "status": "ok",
+          "duration_ms": 1411,
+          "trace_id": "c684434ddbebd90871bf54f149865fad"
+        },
+        {
+          "feature": "calm-now",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 54,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 158,
+          "trace_id": "78f3894ed0a2eb885880a6a678c2c589"
+        },
+        {
+          "feature": "calm-now",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1945,
+          "cached_input_tokens": 1792,
+          "output_tokens": 58,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 3401,
+          "status": "ok",
+          "duration_ms": 2193,
+          "trace_id": "78f3894ed0a2eb885880a6a678c2c589"
+        },
+        {
+          "feature": "calm-now",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 64,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 165,
+          "trace_id": "a2bab82e34df249f140fda39299bd6e6"
+        },
+        {
+          "feature": "calm-now",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 2019,
+          "cached_input_tokens": 1792,
+          "output_tokens": 55,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 3681,
+          "status": "ok",
+          "duration_ms": 1770,
+          "trace_id": "a2bab82e34df249f140fda39299bd6e6"
+        },
+        {
+          "feature": "calm-now",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 70,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 144,
+          "trace_id": "0c3a2306f59c61d34eb59c1682fb792e"
+        },
+        {
+          "feature": "calm-now",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 2086,
+          "cached_input_tokens": 1792,
+          "output_tokens": 34,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 3386,
+          "status": "ok",
+          "duration_ms": 1332,
+          "trace_id": "0c3a2306f59c61d34eb59c1682fb792e"
+        }
+      ]
+    },
+    {
+      "session": "stress-solving",
+      "requests": 6,
+      "cost_micro_usd": 78719,
+      "steps": [
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 2811
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 2095
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 3035
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 2144
+        },
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 3313
+        },
+        {
+          "function": "untangle-plan",
+          "status": 200,
+          "ms": 6679
+        }
+      ],
+      "calls": [
+        {
+          "feature": "stress-solving",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 24,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 151,
+          "trace_id": "40813caef4a4107f78dc5c02870e4f59"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1344,
+          "cached_input_tokens": 0,
+          "output_tokens": 141,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 10950,
+          "status": "ok",
+          "duration_ms": 2612,
+          "trace_id": "40813caef4a4107f78dc5c02870e4f59"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 40,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 162,
+          "trace_id": "d4a31369075428e67deadbd487d7bf94"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1454,
+          "cached_input_tokens": 0,
+          "output_tokens": 61,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 9100,
+          "status": "ok",
+          "duration_ms": 1880,
+          "trace_id": "d4a31369075428e67deadbd487d7bf94"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 46,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 150,
+          "trace_id": "2056b885103f7ee07c6a71aede4fd3b0"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1613,
+          "cached_input_tokens": 0,
+          "output_tokens": 159,
+          "reasoning_tokens": 63,
+          "audio_ms": 0,
+          "cost_micro_usd": 12835,
+          "status": "ok",
+          "duration_ms": 2838,
+          "trace_id": "2056b885103f7ee07c6a71aede4fd3b0"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 53,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 162,
+          "trace_id": "218eefedfb13687dca2ca41dafb700d1"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1720,
+          "cached_input_tokens": 0,
+          "output_tokens": 90,
+          "reasoning_tokens": 33,
+          "audio_ms": 0,
+          "cost_micro_usd": 11300,
+          "status": "ok",
+          "duration_ms": 1932,
+          "trace_id": "218eefedfb13687dca2ca41dafb700d1"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 63,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 137,
+          "trace_id": "0636fcdaf7b29cd3c8d319d3ba61e918"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1753,
+          "cached_input_tokens": 0,
+          "output_tokens": 159,
+          "reasoning_tokens": 59,
+          "audio_ms": 0,
+          "cost_micro_usd": 13535,
+          "status": "ok",
+          "duration_ms": 3126,
+          "trace_id": "0636fcdaf7b29cd3c8d319d3ba61e918"
+        },
+        {
+          "feature": "untangle-plan",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 63,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 186,
+          "trace_id": "afd0ef24fcc2d6a79806049068494693"
+        },
+        {
+          "feature": "untangle-plan",
+          "task": "json:untangle_plan",
+          "model": "gpt-5.5",
+          "input_tokens": 2188,
+          "cached_input_tokens": 0,
+          "output_tokens": 335,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 20990,
+          "status": "ok",
+          "duration_ms": 5536,
+          "trace_id": "afd0ef24fcc2d6a79806049068494693"
+        }
+      ]
+    },
+    {
+      "session": "plan-update",
+      "requests": 2,
+      "cost_micro_usd": 33754,
+      "steps": [
+        {
+          "function": "untangle-chat",
+          "status": 200,
+          "ms": 1855
+        },
+        {
+          "function": "untangle-plan",
+          "status": 200,
+          "ms": 5166
+        }
+      ],
+      "calls": [
+        {
+          "feature": "stress-solving",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 82,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 143,
+          "trace_id": "ccd9c65dcfde0a7d4fa5525d5abcf86b"
+        },
+        {
+          "feature": "stress-solving",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1957,
+          "cached_input_tokens": 0,
+          "output_tokens": 50,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 11285,
+          "status": "ok",
+          "duration_ms": 1638,
+          "trace_id": "ccd9c65dcfde0a7d4fa5525d5abcf86b"
+        },
+        {
+          "feature": "untangle-plan",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 82,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 2,
+          "status": "ok",
+          "duration_ms": 154,
+          "trace_id": "2656001799515e506e444a12af80bbb0"
+        },
+        {
+          "feature": "untangle-plan",
+          "task": "json:untangle_plan",
+          "model": "gpt-5.5",
+          "input_tokens": 2531,
+          "cached_input_tokens": 0,
+          "output_tokens": 327,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 22465,
+          "status": "ok",
+          "duration_ms": 4922,
+          "trace_id": "2656001799515e506e444a12af80bbb0"
+        }
+      ]
+    },
+    {
+      "session": "weekly-insights",
+      "requests": 1,
+      "cost_micro_usd": 43045,
+      "steps": [
+        {
+          "function": "deep-dive-generate",
+          "status": 200,
+          "ms": 11751
+        }
+      ],
+      "calls": [
+        {
+          "feature": "deep-dive-generate",
+          "task": "json:deep_dives",
+          "model": "gpt-5.5",
+          "input_tokens": 4145,
+          "cached_input_tokens": 0,
+          "output_tokens": 744,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 43045,
+          "status": "ok",
+          "duration_ms": 10831,
+          "trace_id": "7f712f66121b77a3fde1b261c6333857"
+        }
+      ]
+    },
+    {
+      "session": "search",
+      "requests": 2,
+      "cost_micro_usd": 2,
+      "steps": [
+        {
+          "function": "search-checkins",
+          "status": 200,
+          "ms": 1082
+        },
+        {
+          "function": "search-checkins",
+          "status": 200,
+          "ms": 215
+        }
+      ],
+      "calls": [
+        {
+          "feature": "search-checkins",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 9,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 217,
+          "trace_id": "0b5b173d15c01c7b8f4044dc3a33c179"
+        },
+        {
+          "feature": "search-checkins",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 5,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 149,
+          "trace_id": "a3684182a403400252f473960daee96a"
+        }
+      ]
+    },
+    {
+      "session": "community",
+      "requests": 3,
+      "cost_micro_usd": 22524,
+      "steps": [
+        {
+          "function": "community-publish",
+          "status": 200,
+          "ms": 3663
+        },
+        {
+          "function": "community-publish",
+          "status": 200,
+          "ms": 2336
+        },
+        {
+          "function": "community-comment",
+          "status": 200,
+          "ms": 2693
+        }
+      ],
+      "calls": [
+        {
+          "feature": "community-publish",
+          "task": "json:story_review",
+          "model": "gpt-5.5",
+          "input_tokens": 867,
+          "cached_input_tokens": 0,
+          "output_tokens": 185,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 9885,
+          "status": "ok",
+          "duration_ms": 2867,
+          "trace_id": "668919518cb2053fe1dc271b1fc8bd1c"
+        },
+        {
+          "feature": "community-publish",
+          "task": "json:story_review",
+          "model": "gpt-5.5",
+          "input_tokens": 749,
+          "cached_input_tokens": 0,
+          "output_tokens": 182,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 9205,
+          "status": "ok",
+          "duration_ms": 2124,
+          "trace_id": "3a24a4c3d0d79c3f287440631d18f41c"
+        },
+        {
+          "feature": "community-publish",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 153,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 4,
+          "status": "ok",
+          "duration_ms": 153,
+          "trace_id": "3a24a4c3d0d79c3f287440631d18f41c"
+        },
+        {
+          "feature": "community-comment",
+          "task": "json:comment_review",
+          "model": "gpt-5.5",
+          "input_tokens": 290,
+          "cached_input_tokens": 0,
+          "output_tokens": 66,
+          "reasoning_tokens": 25,
+          "audio_ms": 0,
+          "cost_micro_usd": 3430,
+          "status": "ok",
+          "duration_ms": 1814,
+          "trace_id": "660a3c25f7304673d0065f1208ebc008"
+        }
+      ]
+    },
+    {
+      "session": "voice",
+      "requests": 2,
+      "cost_micro_usd": 1575,
+      "steps": [
+        {
+          "function": "transcribe",
+          "status": 200,
+          "ms": 1843
+        },
+        {
+          "function": "transcribe",
+          "status": 200,
+          "ms": 1318
+        }
+      ],
+      "calls": [
+        {
+          "feature": "transcribe",
+          "task": "transcribe",
+          "model": "gpt-transcribe",
+          "input_tokens": 0,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 12000,
+          "cost_micro_usd": 900,
+          "status": "ok",
+          "duration_ms": 1054,
+          "trace_id": "fdaae3ea8632a6d3738284c232429f69"
+        },
+        {
+          "feature": "transcribe",
+          "task": "transcribe",
+          "model": "gpt-transcribe",
+          "input_tokens": 0,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 9000,
+          "cost_micro_usd": 675,
+          "status": "ok",
+          "duration_ms": 1229,
+          "trace_id": "81a057cc25c89ab6afd307343f54419d"
+        }
+      ]
+    },
+    {
+      "session": "checkin-long",
+      "requests": 10,
+      "cost_micro_usd": 125586,
+      "steps": [
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 1468
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 1847
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 1855
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2009
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2075
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2265
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2353
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2115
+        },
+        {
+          "function": "checkin-chat",
+          "status": 200,
+          "ms": 2134
+        },
+        {
+          "function": "checkin-complete",
+          "status": 200,
+          "ms": 10355
+        }
+      ],
+      "calls": [
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1166,
+          "cached_input_tokens": 0,
+          "output_tokens": 25,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 6580,
+          "status": "ok",
+          "duration_ms": 1386,
+          "trace_id": "de8e8edde9f669b483655840a78139d5"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 27,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 140,
+          "trace_id": "6393f3835bcb5a071f58e20320a338b3"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1575,
+          "cached_input_tokens": 0,
+          "output_tokens": 53,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 9465,
+          "status": "ok",
+          "duration_ms": 1649,
+          "trace_id": "6393f3835bcb5a071f58e20320a338b3"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 27,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 172,
+          "trace_id": "829c803666f744150c10c875b1b52748"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1663,
+          "cached_input_tokens": 0,
+          "output_tokens": 41,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 9545,
+          "status": "ok",
+          "duration_ms": 1620,
+          "trace_id": "829c803666f744150c10c875b1b52748"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 18,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 149,
+          "trace_id": "ebd0a2b4c7ddaaf0bbd4f10c5678a7e5"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1686,
+          "cached_input_tokens": 0,
+          "output_tokens": 73,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 10620,
+          "status": "ok",
+          "duration_ms": 1809,
+          "trace_id": "ebd0a2b4c7ddaaf0bbd4f10c5678a7e5"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 21,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 147,
+          "trace_id": "d2f04b934636458ae434c9de3d4f3b17"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1762,
+          "cached_input_tokens": 0,
+          "output_tokens": 56,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 10490,
+          "status": "ok",
+          "duration_ms": 1869,
+          "trace_id": "d2f04b934636458ae434c9de3d4f3b17"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 26,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 149,
+          "trace_id": "39c3dbe1d684025845184ae75bd825a4"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1541,
+          "cached_input_tokens": 0,
+          "output_tokens": 56,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 9385,
+          "status": "ok",
+          "duration_ms": 2059,
+          "trace_id": "39c3dbe1d684025845184ae75bd825a4"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 16,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 153,
+          "trace_id": "db74700e73ab214d3c1949fa5b7362e3"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 1928,
+          "cached_input_tokens": 0,
+          "output_tokens": 72,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 11800,
+          "status": "ok",
+          "duration_ms": 2143,
+          "trace_id": "db74700e73ab214d3c1949fa5b7362e3"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 16,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 164,
+          "trace_id": "fcb8765f33c6b6b98c22ca12bf1ba259"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 2068,
+          "cached_input_tokens": 0,
+          "output_tokens": 55,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 11990,
+          "status": "ok",
+          "duration_ms": 1896,
+          "trace_id": "fcb8765f33c6b6b98c22ca12bf1ba259"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 22,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 1,
+          "status": "ok",
+          "duration_ms": 140,
+          "trace_id": "770ea8a89a5e872d55ab0af4898b3a2d"
+        },
+        {
+          "feature": "checkin-chat",
+          "task": "chat",
+          "model": "gpt-5.5",
+          "input_tokens": 2031,
+          "cached_input_tokens": 0,
+          "output_tokens": 72,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 12315,
+          "status": "ok",
+          "duration_ms": 1943,
+          "trace_id": "770ea8a89a5e872d55ab0af4898b3a2d"
+        },
+        {
+          "feature": "checkin-complete",
+          "task": "json:checkin",
+          "model": "gpt-5.5",
+          "input_tokens": 2050,
+          "cached_input_tokens": 0,
+          "output_tokens": 771,
+          "reasoning_tokens": 152,
+          "audio_ms": 0,
+          "cost_micro_usd": 33380,
+          "status": "ok",
+          "duration_ms": 10125,
+          "trace_id": "205d5218381f574e88d88d69818409a3"
+        },
+        {
+          "feature": "checkin-complete",
+          "task": "embed",
+          "model": "text-embedding-3-small",
+          "input_tokens": 352,
+          "cached_input_tokens": 0,
+          "output_tokens": 0,
+          "reasoning_tokens": 0,
+          "audio_ms": 0,
+          "cost_micro_usd": 8,
+          "status": "ok",
+          "duration_ms": 160,
+          "trace_id": "205d5218381f574e88d88d69818409a3"
+        }
+      ]
+    }
+  ]
+}
