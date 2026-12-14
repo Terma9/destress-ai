@@ -126,7 +126,14 @@ check('a user cannot change a price', setPrice.status >= 400, `HTTP ${setPrice.s
 section('8) Every AI call of a request is logged (functions → fake OpenAI → cost log)');
 await mock.require();
 const chatter = await signUp();
-const opening = await fn(chatter.token, 'checkin-chat', { messages: [] });
+// Right after the functions start, the first call can fail while the runtime
+// is still loading: give it a few tries before giving up.
+let opening = await fn(chatter.token, 'checkin-chat', { messages: [] });
+for (let attempt = 0; opening.status !== 200 && attempt < 5; attempt++) {
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  await mock.reset?.();
+  opening = await fn(chatter.token, 'checkin-chat', { messages: [] });
+}
 if (opening.status !== 200) {
   console.error(`checkin-chat answered HTTP ${opening.status}: ${opening.text}\nAre the functions running against the mock? Start them: npm run functions:mock`);
   process.exit(1);

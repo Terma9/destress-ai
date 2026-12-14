@@ -64,6 +64,8 @@
     "seed:stats-demo": "node --env-file=.env.stack.local scripts/seed-stats-demo.mjs",
     "job:daily": "node --env-file=.env.stack.local scripts/run-daily-job.mjs",
     "report:cost": "node scripts/cost-model.mjs",
+    "test:money": "node scripts/run-suites.mjs money",
+    "test:app:local": "node scripts/run-suites.mjs app",
     "test:cost-log": "node --env-file=.env.stack.local scripts/test-cost-log.mjs",
     "test:entitlements": "node --env-file=.env.stack.local scripts/test-entitlements.mjs",
     "test:reconciliation": "node --env-file=.env.stack.local scripts/test-reconciliation.mjs",
