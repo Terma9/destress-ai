@@ -12,6 +12,7 @@ import { withSupabase } from 'npm:@supabase/server@1';
 import { checkQuota } from '../_shared/quota.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { getEmbedder, getLLM } from '../_shared/llm/index.ts';
+import { streamText } from '../_shared/stream.ts';
 import { buildCalmPrompt, buildUntangleChatPrompt, loadPlanSession, loadUntangleContext, PROMPT_VERSION } from '../_shared/untangle.ts';
 import { INVALID_MESSAGES_ERROR, parseIntensity, parseMessages } from '../_shared/validation.ts';
 
@@ -55,23 +56,6 @@ export default {
       return Response.json({ error: 'Could not start the conversation. Try again.' }, { status: 500 });
     }
 
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        try {
-          for await (const chunk of llm.streamChat({ system, messages })) {
-            controller.enqueue(encoder.encode(chunk));
-          }
-          controller.close();
-        } catch (err) {
-          console.error(`[${llm.name}] untangle chat failed:`, err);
-          controller.error(err);
-        }
-      },
-    });
-
-    return new Response(stream, {
-      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' },
-    });
+    return streamText(llm.streamChat({ task: calm ? 'calm' : 'solve', system, messages }), calm ? 'calm-now' : 'stress-solving');
     }, { prompt_version: PROMPT_VERSION })),
 };

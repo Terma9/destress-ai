@@ -15,6 +15,23 @@ export type JsonSchema = Record<string, unknown>;
 /** What a structured-output call is for; each task can use its own model. */
 export type JsonTask = 'extract' | 'analysis';
 
+/** Which conversation a chat reply belongs to; each has its own output cap (llm/limits.ts). */
+export type ChatTask = 'checkin' | 'calm' | 'solve';
+
+/** How hard a reasoning model thinks before answering. More effort = more (billed) reasoning tokens. */
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+/**
+ * The model stopped before it was done, because it hit the output cap
+ * (`max_output_tokens`) or a content filter. The tokens it used are billed anyway.
+ */
+export class IncompleteResponseError extends Error {
+  constructor(readonly reason: string) {
+    super(`The model stopped early (${reason}).`);
+    this.name = 'IncompleteResponseError';
+  }
+}
+
 export interface LLMProvider {
   /** Provider name, e.g. "openai" — useful in logs. */
   readonly name: string;
@@ -22,8 +39,12 @@ export interface LLMProvider {
   /** The model used per task, e.g. to record which model produced a result. */
   readonly models: { chat: string } & Record<JsonTask, string>;
 
-  /** Stream a chat reply as text chunks, as the model writes it. */
-  streamChat(input: { system: string; messages: ChatMessage[] }): AsyncIterable<string>;
+  /**
+   * Stream a chat reply as text chunks, as the model writes it. If the model
+   * stops early without having written anything, it throws
+   * IncompleteResponseError; a reply cut off mid-way simply ends.
+   */
+  streamChat(input: { task: ChatTask; system: string; messages: ChatMessage[] }): AsyncIterable<string>;
 
   /** Ask for an answer that must match `schema`, returned as a parsed object. */
   generateJson<T>(input: {
@@ -74,11 +95,37 @@ export type AICall = {
   output: unknown;
   /** Token counts by type, e.g. { input: 812, output: 64 }. */
   usage?: Record<string, number>;
+  /**
+   * What the provider bills for this call, exactly as it reported it. Used by
+   * the cost log (billing/), separate from `usage` so tracing stays unchanged.
+   * Missing when the call failed before the provider reported any usage.
+   */
+  billed?: BilledUsage;
+  /** The provider's own id for this call (OpenAI: "resp_…" or the x-request-id), to look it up later. */
+  providerRequestId?: string;
+  /** Set when the model stopped early, e.g. "max_output_tokens". The call is billed all the same. */
+  incomplete?: string;
   startTime: Date;
   endTime: Date;
   /** Set when the call failed. */
   error?: string;
   metadata?: Record<string, string | number | boolean>;
+};
+
+/** The billable quantities of one call. Tokens for text models, seconds of audio for speech-to-text. */
+export type BilledUsage = {
+  /** All input tokens, including the cached ones. */
+  inputTokens: number;
+  /** The part of `inputTokens` that was read from the provider's prompt cache (cheaper). */
+  cachedInputTokens: number;
+  /** Tokens written to the prompt cache, where the provider reports them. */
+  cacheWriteTokens: number;
+  /** All output tokens, including the reasoning tokens. */
+  outputTokens: number;
+  /** The part of `outputTokens` the model spent thinking; never visible, but billed as output. */
+  reasoningTokens: number;
+  /** Length of the audio in milliseconds (speech-to-text is billed by duration). */
+  audioMs: number;
 };
 
 /** Receives each finished AI call. Optional everywhere: without it, nothing is recorded. */

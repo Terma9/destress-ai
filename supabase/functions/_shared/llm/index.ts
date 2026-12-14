@@ -19,7 +19,8 @@
 import { createOpenAIEmbedder, createOpenAIProvider, createOpenAITranscriber } from './openai.ts';
 import type { Embedder, LLMProvider, RecordCall, Transcriber } from './types.ts';
 
-export type { AICall, ChatMessage, Embedder, JsonTask, LLMProvider, RecordCall, Transcriber } from './types.ts';
+export type { AICall, BilledUsage, ChatMessage, ChatTask, Embedder, JsonTask, LLMProvider, ReasoningEffort, RecordCall, Transcriber } from './types.ts';
+export { IncompleteResponseError } from './types.ts';
 
 /** Anything that records AI calls, e.g. a Langfuse trace. */
 type Recorder = { record: RecordCall };

@@ -22,6 +22,7 @@ import {
 } from '../_shared/prompts.ts';
 import { indexExampleStories } from '../_shared/community.ts';
 import { indexMissing, relatedConversations } from '../_shared/rag.ts';
+import { streamText } from '../_shared/stream.ts';
 import { fetchOpenPlans } from '../_shared/untangle.ts';
 import { INVALID_MESSAGES_ERROR, parseDay, parseLanguage, parseMessages } from '../_shared/validation.ts';
 
@@ -150,23 +151,6 @@ export default {
         : messages;
 
     // Forward the model's text to the app as it arrives.
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        try {
-          for await (const chunk of llm.streamChat({ system, messages: input })) {
-            controller.enqueue(encoder.encode(chunk));
-          }
-          controller.close();
-        } catch (err) {
-          console.error(`[${llm.name}] chat failed:`, err);
-          controller.error(err);
-        }
-      },
-    });
-
-    return new Response(stream, {
-      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' },
-    });
+    return streamText(llm.streamChat({ task: 'checkin', system, messages: input }), 'checkin-chat');
     })),
 };
