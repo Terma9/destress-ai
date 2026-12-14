@@ -14,7 +14,7 @@ Branch `money-layer`, started 2026-12-14 from `main` (0f722b2). Local only: noth
 | 4 | Budget instead of the call counter | done (migration, `metered()` admits and releases, cheaper model near the budget, 73 checks in `npm run test:budget` incl. concurrency, 17 more unit tests, decisions 28–29) |
 | 5 | Subscriptions via RevenueCat | done on the server (migration, Edge Function `revenuecat-webhook`, 27 unit tests, 57 checks in `npm run test:entitlements`, decisions 30–32). Fixtures only; the RevenueCat SDK is not in the app yet (open question 5) |
 | 6 | Daily reconciliation | done (migration, Edge Function `billing-daily`, fakes for OpenAI's usage API and Langfuse, 22 unit tests, 40 checks in `npm run test:reconciliation`, decision 33). Fixtures only: no Admin key and no Langfuse project were used (open question 7) |
-| 7 | Owner statistics | not started |
+| 7 | Owner statistics | done (migration with seven SQL functions and a revenue view, `npm run stats`, 37 checks in `npm run test:stats`, decision 34). `npm run seed:stats-demo` fills the local database with a simulated month to look at |
 | 8 | Refund protection (Apple CONSUMPTION_REQUEST) | not started |
 | 9 | Cost anomaly alerts and forecast | not started |
 | 10 | Cost vs quality of reasoning effort | not started |
@@ -46,6 +46,8 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 20. **Reconciliation tolerances** (200 tokens or 1 %; one cent or 2 % for cost; 1 % for request counts) are constants at the top of `_shared/billing/reconcile.ts`. They are a first guess; a week of real data will show whether they are too tight.
 21. **Tracing runs in the tests now.** `.env.mock` sets Langfuse keys that point at a local fake, so the reconciliation can be tested; as a side effect every test request also sends its trace there (and nowhere else).
 22. **The daily job also retries open RevenueCat events** (failed or unfinished for more than 10 minutes, at most 20 attempts), because RevenueCat itself gives up after about 80 minutes.
+23. **Simulated demo data for the statistics** (`npm run seed:stats-demo`): 150 users in the cost report's three profiles, written through the real recording function. It is in the local database now, marked with request ids starting `sim-`, and the report prints a note when it includes such rows. It is an illustration, not a measurement.
+24. **Revenue in the statistics is an estimate** from RevenueCat's events: price × (1 − tax − commission), with the percentages RevenueCat sends. Fine for margins, not for accounting.
 
 ## Open questions for the owner
 

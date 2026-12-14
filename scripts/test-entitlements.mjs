@@ -10,7 +10,7 @@
  * Run: npm run mocks, npm run functions:mock (each in its own terminal), then
  *      npm run test:entitlements
  */
-import { asServer, asUser, check, createUser, deleteUser, finish, rpc, section, signUp, URL } from './lib/local.mjs';
+import { asServer, asUser, check, createUser, deleteUser, finish, psql, rpc, section, signUp, URL } from './lib/local.mjs';
 import { noPurchases, subscriber, transfer, webhook } from './fixtures/revenuecat.mjs';
 
 const RC = `http://127.0.0.1:${process.env.MOCK_REVENUECAT_PORT ?? 54398}`;
@@ -25,7 +25,9 @@ const rcReset = () => fetch(`${RC}/__reset`, { method: 'POST' });
 const rcFail = (times) => fetch(`${RC}/__fail`, { method: 'POST', body: JSON.stringify({ times }) });
 
 /** Posts a webhook like RevenueCat does. */
+const posted = [];
 async function post(body, { auth = AUTH, raw } = {}) {
+  if (body?.event?.id) posted.push(body.event.id);
   const res = await fetch(`${URL}/functions/v1/revenuecat-webhook`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) },
@@ -270,5 +272,7 @@ section('11) Deleting an account');
 await deleteUser(me.id);
 check('removes its entitlement row', (await entitlement(me.id)) === undefined);
 
+// Clean up: this run's inbox rows (as database owner; the server role may not delete events) and users.
+psql(`delete from public.revenuecat_events where event_id in (${posted.map((id) => `'${id}'`).join(',')})`);
 await Promise.all(users.filter((id) => id !== me.id).map(deleteUser));
 finish();

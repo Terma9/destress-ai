@@ -232,7 +232,7 @@ erDiagram
     }
 ```
 
-Every table has `user_id` (default `auth.uid()`) and RLS policies. Also: `story_reports` (3 reports hide a story), and the money-layer tables (`ai_usage` cost log, `model_prices`, `billing_plans`, budget counters, the RevenueCat inbox `revenuecat_events`, the reconciliation results; server-only, no user access. `entitlements` (subscription state per user) is written only by the server, and a user can read their own row; see [money-layer.md](money-layer.md)).
+Every table has `user_id` (default `auth.uid()`) and RLS policies. Also: `story_reports` (3 reports hide a story), and the money-layer tables (`ai_usage` cost log, `model_prices`, `billing_plans`, budget counters, the RevenueCat inbox `revenuecat_events`, the reconciliation results, and the owner statistics (`stats_*` functions, printed by `npm run stats`); server-only, no user access. `entitlements` (subscription state per user) is written only by the server, and a user can read their own row; see [money-layer.md](money-layer.md)).
 
 **Migrations** (`supabase/migrations/`) tell the story of the project in order: initial schema → Deep Dives → embeddings → topic chunks → Untangle → community → one check-in per day → Weekly Insights → plan history → blog + comments → AI quota → private demo stories → the check-in transaction → the money layer (cost log, budget, …).
 

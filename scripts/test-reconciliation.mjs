@@ -9,7 +9,7 @@
  * Run: npm run mocks, npm run functions:mock (each in its own terminal), then
  *      npm run test:reconciliation
  */
-import { asServer, asUser, check, createUser, deleteUser, finish, fn, rpc, section, signUp } from './lib/local.mjs';
+import { asServer, asUser, check, createUser, deleteUser, finish, fn, psql, rpc, section, signUp } from './lib/local.mjs';
 import { subscriber, webhook } from './fixtures/revenuecat.mjs';
 
 const REPORTS = `http://127.0.0.1:${process.env.MOCK_REPORTS_PORT ?? 54397}`;
@@ -250,6 +250,6 @@ check('save_reconciliation can\'t be called', (await asUser(someone.token, 'POST
 
 // Clean up what can be cleaned up (the cost log is append-only; its test rows are on days nobody uses).
 for (const d of [day, emptyDay, quietDay, yesterday]) await asServer('DELETE', `reconciliation_runs?day=eq.${d}`);
-await asServer('DELETE', `revenuecat_events?event_id=in.(${lost.id},${recent.id})`).catch(() => {});
+psql(`delete from public.revenuecat_events where event_id in ('${lost.id}', '${recent.id}')`); // as database owner: the server role may not delete events
 await Promise.all([deleteUser(user.id), deleteUser(someone.id)]);
 finish();
