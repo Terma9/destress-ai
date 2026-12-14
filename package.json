@@ -67,6 +67,7 @@
     "test:entitlements": "node --env-file=.env.stack.local scripts/test-entitlements.mjs",
     "test:reconciliation": "node --env-file=.env.stack.local scripts/test-reconciliation.mjs",
     "test:stats": "node --env-file=.env.stack.local scripts/test-stats.mjs",
+    "test:apple": "node --env-file=.env.stack.local scripts/test-apple.mjs",
     "test:budget": "node --env-file=.env.stack.local scripts/test-budget.mjs",
     "test:rls": "node --env-file=.env scripts/test-rls.mjs",
     "test:checkin": "node --env-file=.env scripts/test-checkin.mjs",

@@ -425,3 +425,9 @@ verify_jwt = false
 # checks its own secret (BILLING_JOB_SECRET) and refuses everything without one.
 [functions.billing-daily]
 verify_jwt = false
+
+# App Store Server Notifications come from Apple, not from a signed-in user.
+# The function verifies Apple's signature itself and refuses everything
+# while no trusted root is configured.
+[functions.apple-notifications]
+verify_jwt = false

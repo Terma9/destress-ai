@@ -15,7 +15,7 @@ Branch `money-layer`, started 2026-12-14 from `main` (0f722b2). Local only: noth
 | 5 | Subscriptions via RevenueCat | done on the server (migration, Edge Function `revenuecat-webhook`, 27 unit tests, 57 checks in `npm run test:entitlements`, decisions 30–32). Fixtures only; the RevenueCat SDK is not in the app yet (open question 5) |
 | 6 | Daily reconciliation | done (migration, Edge Function `billing-daily`, fakes for OpenAI's usage API and Langfuse, 22 unit tests, 40 checks in `npm run test:reconciliation`, decision 33). Fixtures only: no Admin key and no Langfuse project were used (open question 7) |
 | 7 | Owner statistics | done (migration with seven SQL functions and a revenue view, `npm run stats`, 37 checks in `npm run test:stats`, decision 34). `npm run seed:stats-demo` fills the local database with a simulated month to look at |
-| 8 | Refund protection (Apple CONSUMPTION_REQUEST) | not started |
+| 8 | Refund protection (Apple CONSUMPTION_REQUEST) | done as far as it can be without Apple (migration, Edge Function `apple-notifications`, own signature and certificate-chain check, 15 unit tests, 36 checks in `npm run test:apple`, decision 35). The answer is prepared and stored; sending is off by default and was never exercised against Apple |
 | 9 | Cost anomaly alerts and forecast | not started |
 | 10 | Cost vs quality of reasoning effort | not started |
 
@@ -48,6 +48,9 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 22. **The daily job also retries open RevenueCat events** (failed or unfinished for more than 10 minutes, at most 20 attempts), because RevenueCat itself gives up after about 80 minutes.
 23. **Simulated demo data for the statistics** (`npm run seed:stats-demo`): 150 users in the cost report's three profiles, written through the real recording function. It is in the local database now, marked with request ids starting `sim-`, and the report prints a note when it includes such rows. It is an illustration, not a measurement.
 24. **Revenue in the statistics is an estimate** from RevenueCat's events: price × (1 − tax − commission), with the percentages RevenueCat sends. Fine for margins, not for accounting.
+25. **How a refund request is answered** (my proposal, one function): not delivered or never used → refund in full; used a little → prorated; used half a month's AI budget or more → decline. Only for users who consented.
+26. **Test certificates in the repo** (`scripts/fixtures/apple/`): a throwaway chain generated with openssl so the tests can sign notifications. The two `.key` files there are test keys that protect nothing; the README in that folder says so.
+27. **Apple's root is configured, not built in:** `APPLE_ROOT_CA_SHA256` must be set to the fingerprint of "Apple Root CA - G3" (download from apple.com/certificateauthority and run `openssl x509 -inform der -in AppleRootCA-G3.cer -noout -fingerprint -sha256`). I did not download it and did not want a fingerprint from memory in the code.
 
 ## Open questions for the owner
 
@@ -59,6 +62,8 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 5. **RevenueCat in the app.** The server side is done and tested with fixtures. Still needed, and not something I could do tonight: a RevenueCat project, store products, the `react-native-purchases` SDK (a native build, so no Expo Go) configured with the Supabase user id as app user id, a paywall screen, and three secrets on the Edge Functions (`REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_API_KEY`, optionally `REVENUECAT_WEBHOOK_SECRET`). In RevenueCat's dashboard the webhook URL is `https://<project>.supabase.co/functions/v1/revenuecat-webhook`.
 6. **Anonymous accounts and paid subscriptions.** After a reinstall the user has a new, empty account; "Restore purchases" moves the subscription to it, but not the data (decision 32). Linking an email before selling subscriptions would close that. Is that the plan?
 7. **Reconciliation against the real services.** It needs an OpenAI Admin key (`OPENAI_ADMIN_KEY`, created in the OpenAI dashboard; the normal API key can't read usage) and the Langfuse keys the functions already use. The first real run should be watched: two details of Langfuse's API are documented inconsistently (decision 33), and the job is written to cope with both, but that is untested against the live service.
+8. **Consent for refund data.** Apple only allows an answer to a refund request if the user agreed to share usage data. The table and the rule exist; the app has no screen for it, so nobody has agreed and nothing would ever be sent. Add a switch (for example on the paywall or in settings)? And are the thresholds in decision 35 what you want?
+9. **Apple notifications in production.** An app has one notification URL, and RevenueCat wants it. Check in RevenueCat's dashboard whether it forwards Apple's notifications unchanged to a second URL (then point that at `apple-notifications`), or use RevenueCat's own "Refund Control" instead, which answers without usage data.
 
 ## Spending log (OpenAI, cap $3.00, stop at about $2.50)
 
