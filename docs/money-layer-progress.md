@@ -17,7 +17,7 @@ Branch `money-layer`, started 2026-12-14 from `main` (0f722b2). Local only: noth
 | 7 | Owner statistics | done (migration with seven SQL functions and a revenue view, `npm run stats`, 37 checks in `npm run test:stats`, decision 34). `npm run seed:stats-demo` fills the local database with a simulated month to look at |
 | 8 | Refund protection (Apple CONSUMPTION_REQUEST) | done as far as it can be without Apple (migration, Edge Function `apple-notifications`, own signature and certificate-chain check, 15 unit tests, 36 checks in `npm run test:apple`, decision 35). The answer is prepared and stored; sending is off by default and was never exercised against Apple |
 | 9 | Cost anomaly alerts and forecast | done (migration, a third step in `billing-daily`, 19 unit tests, 20 checks in `npm run test:alerts`, decision 36). Shown at the end of `npm run stats` |
-| 10 | Cost vs quality of reasoning effort | not started |
+| 10 | Cost vs quality of reasoning effort | done as a small report: [effort-report.md](effort-report.md) (`scripts/eval-effort.mjs`, eight scripted check-ins with known right answers, live). Low effort passed the same 51 of 51 rule checks and cost 29 % less on that call. Nothing was switched: the sample is small (see open question 4) |
 
 ## Decisions taken alone (all reversible)
 
@@ -53,19 +53,23 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 27. **Apple's root is configured, not built in:** `APPLE_ROOT_CA_SHA256` must be set to the fingerprint of "Apple Root CA - G3" (download from apple.com/certificateauthority and run `openssl x509 -inform der -in AppleRootCA-G3.cer -noout -fingerprint -sha256`). I did not download it and did not want a fingerprint from memory in the code.
 28. **Alert thresholds** are textbook defaults (robust z-score 3.5, at least $1 above usual, seven days of history), not tuned on real data. Alerts go to the function log and the `cost_alerts` table; set `COST_ALERT_WEBHOOK_URL` (for example a Slack incoming webhook) to be told.
 29. **`npm run job:daily`** runs the daily job on the local stack (also for a range of days, or single steps), since nothing schedules it locally.
+30. **The local stack now requires explicit grants** (`auto_expose_new_tables = false` in `supabase/config.toml`), like the hosted project does according to the first migration. Before, the local stack gave every new table and function to all API roles, which would have hidden a missing GRANT that only fails in production. All money-layer suites pass under it, and `test:rls` now passes locally (it failed 3 of 14 before the change).
+31. **Suite runners:** `npm run test:money` runs the seven money-layer suites in a row (free, on the fakes); `npm run test:app:local` runs the app's six original suites against the local stack instead of the hosted project (live AI calls, about $0.50).
+32. **The reasoning-effort eval is new, small and mine** (`scripts/eval-effort.mjs`): the repo had no evals to reuse (the README lists them under "What's next"), so I wrote eight cases with rule checks for the one call where the setting matters most. It measures facts (numbers, risk level, language, topics), not tone.
 
 ## Open questions for the owner
 
 1. **Prompt caching.** Half of the AI cost is input tokens, and only Calm Now gets the cached price. Reordering the prompts so the fixed part comes first could cut the text cost by roughly 30 % (assumed). I did not do it: it changes prompts, and the evals would have to be re-run with live calls. Worth doing next?
 2. **The usage profiles** in the cost report are guesses. Do light / typical / heavy match what you expect?
 3. **Is the free budget right?** €1.00 a month means a free user gets full quality for about a week of daily check-ins and the cheaper model afterwards, and is never blocked in normal use. If free users should hit a wall (to make subscribing attractive), lower `pause_at_pct` for the free plan. That is a product decision I did not want to make for you.
-4. **Quality of the cheaper model.** It works and is cheap, but I did not evaluate its answers. Before real users reach the economy level, run the existing evals with `LLM_CHAT_MODEL=gpt-5.4-mini` (live calls, roughly $0.10–0.20).
+4. **Quality of the cheaper model, and of low reasoning effort.** The cheaper model works and is cheap, but I did not evaluate its answers. Low effort passed my eight extraction cases (effort-report.md) and would save about 29 % on that call, 18 % overall; eight cases can show a collapse, not a nuance, and chat tone and Weekly Insights were not judged. Before switching either on for real users, grow the eval (`scripts/eval-effort.mjs` is a start) and add a judge for tone.
 
 5. **RevenueCat in the app.** The server side is done and tested with fixtures. Still needed, and not something I could do tonight: a RevenueCat project, store products, the `react-native-purchases` SDK (a native build, so no Expo Go) configured with the Supabase user id as app user id, a paywall screen, and three secrets on the Edge Functions (`REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_API_KEY`, optionally `REVENUECAT_WEBHOOK_SECRET`). In RevenueCat's dashboard the webhook URL is `https://<project>.supabase.co/functions/v1/revenuecat-webhook`.
 6. **Anonymous accounts and paid subscriptions.** After a reinstall the user has a new, empty account; "Restore purchases" moves the subscription to it, but not the data (decision 32). Linking an email before selling subscriptions would close that. Is that the plan?
 7. **Reconciliation against the real services.** It needs an OpenAI Admin key (`OPENAI_ADMIN_KEY`, created in the OpenAI dashboard; the normal API key can't read usage) and the Langfuse keys the functions already use. The first real run should be watched: two details of Langfuse's API are documented inconsistently (decision 33), and the job is written to cope with both, but that is untested against the live service.
 8. **Consent for refund data.** Apple only allows an answer to a refund request if the user agreed to share usage data. The table and the rule exist; the app has no screen for it, so nobody has agreed and nothing would ever be sent. Add a switch (for example on the paywall or in settings)? And are the thresholds in decision 35 what you want?
 9. **Apple notifications in production.** An app has one notification URL, and RevenueCat wants it. Check in RevenueCat's dashboard whether it forwards Apple's notifications unchanged to a second URL (then point that at `apple-notifications`), or use RevenueCat's own "Refund Control" instead, which answers without usage data.
+10. **Four of the app's six original test suites were already out of date on `main`** (the README says they were "not re-run after the latest changes"). Run against the local stack with live calls tonight: `test:rls` 14/14 and `test:checkin` 15/15 pass. The others fail on checks that describe an older app, not on anything the money layer touches: `test:rag` and `test:deep-dives` expect the old 17-entry student persona, but `seed-demo` has loaded Jonas (22 entries, with a ready-made analysis) since before this branch; `test:untangle` expects 1–3 plan steps while the prompt asks for 2–4; `test:community` expects the old review fields (`situation`, `solution`, `comment`) while the function returns `title` and `body`. I left them as they are: what the right expectations are now is your call. The functions themselves answered correctly in every one of these runs.
 
 ## Spending log (OpenAI, cap $3.00, stop at about $2.50)
 
@@ -77,4 +81,9 @@ Read from the cost log (`ai_usage`), not estimated.
 | item 3 | Replay of ten sessions, current settings | $0.58 |
 | item 3 | Replay of ten sessions, low reasoning effort | $0.47 |
 | item 4 | Replay of ten sessions on the cheaper model (gpt-5.4-mini) | $0.06 |
-| | **Total so far** | **$1.18** |
+| end | The app's original suites against the local stack, live (`test:rag` twice, `test:deep-dives`, `test:untangle`, `test:checkin`, `test:community`, one probe) | $0.51 |
+| item 10 | Effort eval: eight check-ins at default effort | $0.20 |
+| item 10 | Effort eval: eight check-ins at low effort | $0.14 |
+| | **Total for the night** | **$2.02** |
+
+No live call was made after that. The rest of the work ran on the local fakes.
