@@ -2,7 +2,37 @@
 
 Branch `money-layer`, started 2026-12-14 from `main` (0f722b2). Local only: nothing was pushed, deployed or run against the remote Supabase project.
 
-> **Summary for the morning:** written last, see the end of the night. Until then this file is the running log.
+## Summary for the morning
+
+All ten items of the brief are done on the local stack, with tests and documentation: 12 commits on `money-layer`, 7 new migrations, 3 new Edge Functions, 130 unit tests and 322 checks against the local stack, all passing after a full rebuild of the local database. Nothing was pushed, deployed or run against the hosted project. OpenAI spending for the night: **$2.02** of the $3.00 cap.
+
+Start with [money-layer.md](money-layer.md); for talking about it, [money-layer-interview-notes.md](money-layer-interview-notes.md).
+
+**Three things to review first**
+
+1. **The budget numbers are a product decision I made for you.** Free users get €1.00 of AI a month, subscribers €3.00; from 50 % (free) or 80 % (subscribers) the cheaper model answers, at 200 % the user is paused; all users together €25 a day. They are rows in `billing_plans` and `billing_settings`, derived in [cost-report.md](cost-report.md) section 4. The usage profiles behind them are my guesses, and the cheaper model's quality was not evaluated (open questions 2–4).
+2. **The request path: `_shared/billing/meter.ts` and the migration `20261214020000_ai_budget.sql`.** This is the only part every user request passes through. It fails closed: if the budget can't be checked, the AI answers with an error. When you deploy, push the migrations and the functions together; in between, AI requests are refused (money-layer.md, section 9).
+3. **What only ever met fixtures.** RevenueCat, Apple and the reconciliation were built from the official documentation and tested against local fakes. There is no RevenueCat project, no SDK or paywall in the app, no consent screen for refund data, no OpenAI Admin key, and the daily job is not scheduled. The go-live list is in money-layer.md, section 9; the open questions are below.
+
+**Key numbers from the cost report** (measured with live calls unless marked)
+
+| | |
+|---|---|
+| Short check-in | $0.077 |
+| Long check-in | $0.139 |
+| Weekly Insights, one run | $0.085 |
+| Typical user per month (assumed usage) | $2.23 (€2.06) |
+| Heavy user per month (assumed usage) | $5.37 (€4.96) |
+| What arrives of €4.99 / €7.99 / €9.99 (assumed: 19 % VAT, 15 % commission) | €3.56 / €5.71 / €7.14 |
+| Share of the cost that is input tokens | 49 % |
+| Saving from low reasoning effort | 18 % overall; 29 % on the check-in extraction, with the same 51 of 51 rule checks passed ([effort-report.md](effort-report.md)) |
+| Cost of the cheaper model (gpt-5.4-mini) | 11 % of gpt-5.5 |
+| What the old limit of 80 calls a day allowed | $24 a month of ordinary chatting (assumed) |
+
+**Not as expected**
+
+- Four of the app's six original end-to-end suites were already out of date on `main` and still fail on those checks (open question 10). Nothing the money layer touches is involved; `test:rls` and `test:checkin` pass.
+- The local stack is left running with the fakes (`npm run mocks`) and the functions on the fakes. The local database holds a simulated month (`npm run seed:stats-demo`), so `npm run stats -- --month 2026-12` shows something. Stop everything with `npx supabase stop`.
 
 ## Status
 
@@ -56,6 +86,7 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 30. **The local stack now requires explicit grants** (`auto_expose_new_tables = false` in `supabase/config.toml`), like the hosted project does according to the first migration. Before, the local stack gave every new table and function to all API roles, which would have hidden a missing GRANT that only fails in production. All money-layer suites pass under it, and `test:rls` now passes locally (it failed 3 of 14 before the change).
 31. **Suite runners:** `npm run test:money` runs the seven money-layer suites in a row (free, on the fakes); `npm run test:app:local` runs the app's six original suites against the local stack instead of the hosted project (live AI calls, about $0.50).
 32. **The reasoning-effort eval is new, small and mine** (`scripts/eval-effort.mjs`): the repo had no evals to reuse (the README lists them under "What's next"), so I wrote eight cases with rule checks for the one call where the setting matters most. It measures facts (numbers, risk level, language, topics), not tone.
+33. **`npm run lint` was never set up on `main`.** On its first run `expo lint` installs ESLint and writes a config file by itself. I ran it once during the final checks, saw that, and reverted it (no ESLint in `package.json`, no `eslint.config.js`). So the branch was checked with `npx tsc --noEmit` (clean) and `npm run check:functions` (clean), not with a linter.
 
 ## Open questions for the owner
 

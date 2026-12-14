@@ -267,6 +267,6 @@ cp .env.example .env          # Supabase URL + publishable key (public by design
 npm run web                   # or: npx expo start (iOS/Android via Expo Go)
 ```
 
-Server side: `supabase/migrations` (schema), `supabase/functions` (Edge Functions). Secrets (`OPENAI_API_KEY`, `LANGFUSE_*`, model names) are set in Supabase, never in the repo. End-to-end tests with the real AI (written during development, not re-run after the latest changes): `npm run test:checkin`, `test:rag`, `test:untangle`, `test:community`, `test:deep-dives`, `test:rls`.
+Server side: `supabase/migrations` (schema), `supabase/functions` (Edge Functions). Secrets (`OPENAI_API_KEY`, `LANGFUSE_*`, model names) are set in Supabase, never in the repo. End-to-end tests with the real AI (written during development, not re-run after the latest changes): `npm run test:checkin`, `test:rag`, `test:untangle`, `test:community`, `test:deep-dives`, `test:rls`. The money layer (budget, cost log, subscriptions, reconciliation, statistics) has its own tests that run free against the local stack and local fakes: `npm run test:unit` and `npm run test:money`; reports with `npm run stats` and `npm run report:cost` ([docs/money-layer.md](docs/money-layer.md), section 8).
 
 <sub>Screenshots: `node scripts/screenshots.mjs && python scripts/optimize-screenshots.py`</sub>
