@@ -420,3 +420,8 @@ enabled = true
 # everything while no secret is configured.
 [functions.revenuecat-webhook]
 verify_jwt = false
+
+# The daily money job is called by a scheduler, not by a signed-in user. It
+# checks its own secret (BILLING_JOB_SECRET) and refuses everything without one.
+[functions.billing-daily]
+verify_jwt = false

@@ -27,21 +27,13 @@
  *   REVENUECAT_ALLOW_SANDBOX    "true" to accept sandbox purchases (test builds); default: production only
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { sameString } from './secret.ts';
 
 // ─── Who is calling ──────────────────────────────────────────────────────
 
 export type WebhookSecrets = { authHeader?: string; signingSecret?: string };
 
 const encoder = new TextEncoder();
-
-/** Compares two strings without leaking, through timing, where they differ. */
-function sameString(a: string, b: string): boolean {
-  const x = encoder.encode(a);
-  const y = encoder.encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ (y[i % (y.length || 1)] ?? 0);
-  return diff === 0;
-}
 
 async function hmacHex(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -307,7 +299,11 @@ export async function handleEvent(admin: SupabaseClient, config: RevenueCatConfi
   // 1. Store once. A repeated delivery hits the primary key and inserts nothing.
   const { error: insertError } = await admin.from('revenuecat_events').upsert(inboxRow(event), { onConflict: 'event_id', ignoreDuplicates: true });
   if (insertError) return { http: 500, body: { error: 'could not store the event' } };
+  return await claimAndProcess(admin, config, event);
+}
 
+/** Steps 2 to 4 for an event that is in the inbox: claim → handle → mark. */
+async function claimAndProcess(admin: SupabaseClient, config: RevenueCatConfig | null, event: RevenueCatEvent): Promise<{ http: number; body: Record<string, unknown> }> {
   // 2. Take it for handling. Only one caller gets it; a handled event is never taken again.
   const { data: claimed, error: claimError } = await admin.rpc('revenuecat_claim_event', { p_event_id: event.id });
   if (claimError) return { http: 500, body: { error: 'could not claim the event' } };
@@ -329,4 +325,38 @@ export async function handleEvent(admin: SupabaseClient, config: RevenueCatConfi
     await admin.from('revenuecat_events').update({ status: 'failed', note }).eq('event_id', event.id);
     return { http: 500, body: { error: 'the event is stored and will be tried again' } };
   }
+}
+
+/**
+ * The safety net behind RevenueCat's own retries, run by the daily job:
+ * events that are still open in the inbox (failed, or never finished) are
+ * handled again from their stored copy. RevenueCat gives up after five
+ * attempts in about 80 minutes; an outage longer than that would otherwise
+ * leave a paying user without their subscription.
+ */
+export async function retryOpenEvents(
+  admin: SupabaseClient,
+  config: RevenueCatConfig | null,
+  options: { olderThanMs?: number; maxAttempts?: number; limit?: number; now?: number } = {},
+): Promise<{ found: number; processed: number; ignored: number; failed: number }> {
+  const { olderThanMs = 10 * 60_000, maxAttempts = 20, limit = 100, now = Date.now() } = options;
+  const { data, error } = await admin
+    .from('revenuecat_events')
+    .select('event_id, payload')
+    .in('status', ['received', 'failed', 'processing'])
+    .lt('received_at', new Date(now - olderThanMs).toISOString())
+    .lt('attempts', maxAttempts)
+    .order('received_at', { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(`reading open RevenueCat events failed: ${error.message}`);
+  const summary = { found: data?.length ?? 0, processed: 0, ignored: 0, failed: 0 };
+  for (const row of data ?? []) {
+    const event = parseEvent({ event: row.payload });
+    if (!event) continue;
+    const { http, body } = await claimAndProcess(admin, config, event);
+    if (http === 200 && body.status === 'processed') summary.processed++;
+    else if (http === 200) summary.ignored++;
+    else summary.failed++;
+  }
+  return summary;
 }
