@@ -63,13 +63,15 @@ const BARS = ' ▁▂▃▄▅▆▇█';
 const bar = (value, max) => (max > 0 ? BARS[Math.round((value / max) * (BARS.length - 1))] : ' ');
 
 // ─── The report ──────────────────────────────────────────────────────────
-const [[dist], features, margins, perUserMargin, daily, runs] = await Promise.all([
+const [[dist], features, margins, perUserMargin, daily, runs, alerts, forecasts] = await Promise.all([
   rpc('stats_user_distribution'),
   rpc('stats_cost_by_feature'),
   rpc('stats_margin'),
   rpc('stats_margin_per_user'),
   rpc('stats_daily_cost'),
   table(`reconciliation_runs?day=gte.${from}&day=lt.${to}&select=day,source,status`),
+  table(`cost_alerts?day=gte.${from}&day=lt.${to}&select=day,message&order=day,kind`),
+  table(`cost_forecasts?as_of=gte.${from}&as_of=lt.${to}&select=*&order=as_of.desc&limit=1`),
 ]);
 
 // Simulated demo rows (scripts/seed-stats-demo.mjs) carry request ids starting with "sim-".
@@ -126,6 +128,20 @@ if (calls > 0) {
   // Up to 31 days are listed; longer periods are shown as one line of bars.
   if (days <= 31) for (const d of daily) out(`  ${d.day}  ${padLeft(usd(d.cost_micro_usd), 8)}  ${padLeft(int(d.users), 4)} users  ${'█'.repeat(Math.round((d.cost_micro_usd / (max || 1)) * 30))}`);
   else out(`  ${daily.map((d) => bar(d.cost_micro_usd, max)).join('')}  (highest day ${usd(max)})`);
+}
+
+// The forecast and the alerts are written by the daily job (billing-daily).
+const forecast = forecasts[0];
+if (forecast) {
+  out();
+  const range = forecast.low_micro_usd === null ? `no range yet (${forecast.note})` : `8 times out of 10 between ${usd(forecast.low_micro_usd)} and ${usd(forecast.high_micro_usd)}`;
+  out(`Forecast          ${forecast.month.slice(0, 7)} will cost about ${usd(forecast.expected_micro_usd)} (${eur(forecast.expected_micro_usd)}): ${range}`);
+  out(`                  as of ${forecast.as_of}, ${forecast.days_counted} days counted, ${usd(forecast.so_far_micro_usd)} spent so far; assumes the rest of the month looks like its start`);
+}
+if (alerts.length) {
+  out();
+  out(`Alerts            ${alerts.length} in this period`);
+  for (const a of alerts.slice(0, 10)) out(`                  ${a.message}`);
 }
 
 out();

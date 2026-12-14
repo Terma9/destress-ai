@@ -16,7 +16,7 @@ Branch `money-layer`, started 2026-12-14 from `main` (0f722b2). Local only: noth
 | 6 | Daily reconciliation | done (migration, Edge Function `billing-daily`, fakes for OpenAI's usage API and Langfuse, 22 unit tests, 40 checks in `npm run test:reconciliation`, decision 33). Fixtures only: no Admin key and no Langfuse project were used (open question 7) |
 | 7 | Owner statistics | done (migration with seven SQL functions and a revenue view, `npm run stats`, 37 checks in `npm run test:stats`, decision 34). `npm run seed:stats-demo` fills the local database with a simulated month to look at |
 | 8 | Refund protection (Apple CONSUMPTION_REQUEST) | done as far as it can be without Apple (migration, Edge Function `apple-notifications`, own signature and certificate-chain check, 15 unit tests, 36 checks in `npm run test:apple`, decision 35). The answer is prepared and stored; sending is off by default and was never exercised against Apple |
-| 9 | Cost anomaly alerts and forecast | not started |
+| 9 | Cost anomaly alerts and forecast | done (migration, a third step in `billing-daily`, 19 unit tests, 20 checks in `npm run test:alerts`, decision 36). Shown at the end of `npm run stats` |
 | 10 | Cost vs quality of reasoning effort | not started |
 
 ## Decisions taken alone (all reversible)
@@ -51,6 +51,8 @@ Product and architecture decisions are recorded in [decisions.md](decisions.md) 
 25. **How a refund request is answered** (my proposal, one function): not delivered or never used → refund in full; used a little → prorated; used half a month's AI budget or more → decline. Only for users who consented.
 26. **Test certificates in the repo** (`scripts/fixtures/apple/`): a throwaway chain generated with openssl so the tests can sign notifications. The two `.key` files there are test keys that protect nothing; the README in that folder says so.
 27. **Apple's root is configured, not built in:** `APPLE_ROOT_CA_SHA256` must be set to the fingerprint of "Apple Root CA - G3" (download from apple.com/certificateauthority and run `openssl x509 -inform der -in AppleRootCA-G3.cer -noout -fingerprint -sha256`). I did not download it and did not want a fingerprint from memory in the code.
+28. **Alert thresholds** are textbook defaults (robust z-score 3.5, at least $1 above usual, seven days of history), not tuned on real data. Alerts go to the function log and the `cost_alerts` table; set `COST_ALERT_WEBHOOK_URL` (for example a Slack incoming webhook) to be told.
+29. **`npm run job:daily`** runs the daily job on the local stack (also for a range of days, or single steps), since nothing schedules it locally.
 
 ## Open questions for the owner
 

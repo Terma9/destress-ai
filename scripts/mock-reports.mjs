@@ -5,6 +5,7 @@
  *                               GET /v1/organization/costs
  *   Langfuse                    GET /api/public/v2/metrics?query=…
  *                               POST /api/public/otel/v1/traces   (tracing; accepted and counted)
+ *   An alert receiver           POST /hooks/alerts   (what the cost alerts are posted to; kept for the tests)
  *
  * Both answer in the documented shapes with whatever numbers a test has set.
  * No real account or key is involved. The Edge Functions reach it through
@@ -29,6 +30,7 @@ let openai = { completions: [], embeddings: [], audio_transcriptions: [], costs:
 let langfuse = { rows: [] };
 let calls = [];
 let traces = 0;
+let hooks = [];
 let fail = { openai: 0, langfuse: 0 };
 
 const readBody = (req) =>
@@ -55,10 +57,15 @@ createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const path = url.pathname;
 
-  if (path === '/__calls') return send(res, 200, { calls, traces });
+  if (path === '/__calls') return send(res, 200, { calls, traces, hooks });
+  if (path === '/hooks/alerts' && req.method === 'POST') {
+    hooks.push(await readJson(req));
+    return send(res, 200, { ok: true });
+  }
   if (path === '/__reset' && req.method === 'POST') {
     calls = [];
     traces = 0;
+    hooks = [];
     fail = { openai: 0, langfuse: 0 };
     return send(res, 200, { ok: true });
   }

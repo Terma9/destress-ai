@@ -134,7 +134,7 @@ All in `supabase/functions/`, each wrapped in `withSupabase({ auth: 'user' })` (
 | `transcribe` | Speech-to-text; the audio is never stored | speech-to-text |
 | `seed-demo` | Loads the demo persona Jonas into an empty account, relative to today's date | embed |
 | `revenuecat-webhook` | Called by RevenueCat, not by the app: stores each subscription event once, reads the user's current state from RevenueCat and saves it in `entitlements`. No user login; it checks RevenueCat's secret itself | none |
-| `billing-daily` | Called by a scheduler once a day: compares yesterday's cost log with Langfuse and OpenAI and stores every number that doesn't match; handles RevenueCat events that are still open. Its own secret, no user login | none |
+| `billing-daily` | Called by a scheduler once a day: compares yesterday's cost log with Langfuse and OpenAI and stores every number that doesn't match; checks whether the day's cost was unusual and forecasts the month; handles RevenueCat events that are still open. Its own secret, no user login | none |
 | `apple-notifications` | Called by Apple (or forwarded by RevenueCat): verifies Apple's signature, stores each notification once, and for a refund request prepares the answer Apple wants within 12 hours from the user's real usage. Sends nothing unless switched on | none |
 
 **Shared modules** (`supabase/functions/_shared/`):
