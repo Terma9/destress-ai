@@ -3,7 +3,7 @@
  * from the moment it arrives until the last byte of the answer is sent.
  *
  *   Trace "checkin-chat"                      ← root span: the whole request
- *    ├─ check-quota            (database)
+ *    ├─ check-budget           (database)
  *    ├─ load-context           (database: memory, recent check-ins, metrics …)
  *    ├─ find-related           (RAG)
  *    │   ├─ embed              (AI: the last message as a vector)
@@ -26,7 +26,7 @@
  *     (EdgeRuntime.waitUntil), so the user never waits for it.
  *
  * Fails open: without keys, or if Langfuse is slow or down, tracing is
- * skipped and the app works exactly as before. (The AI quota does the
+ * skipped and the app works exactly as before. (The AI budget does the
  * opposite and fails closed, because it protects costs.)
  *
  * Privacy: these are stress diaries. For real users, every input and output

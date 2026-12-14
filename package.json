@@ -62,6 +62,7 @@
     "replay": "node --no-warnings --env-file=.env.stack.local scripts/replay-sessions.mjs",
     "report:cost": "node scripts/cost-model.mjs",
     "test:cost-log": "node --env-file=.env.stack.local scripts/test-cost-log.mjs",
+    "test:budget": "node --env-file=.env.stack.local scripts/test-budget.mjs",
     "test:rls": "node --env-file=.env scripts/test-rls.mjs",
     "test:checkin": "node --env-file=.env scripts/test-checkin.mjs",
     "test:deep-dives": "node --env-file=.env scripts/test-deep-dives.mjs",

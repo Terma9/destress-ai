@@ -199,7 +199,7 @@ The AI patterns used, and where:
 | **AI suggests, the user decides** | Values come with reasons and can be adjusted; values set by hand always win | Fully automatic tracking (no trust, no correction) |
 | **pgvector in the same database** | RAG search respects the same row-level security; one system | Separate vector database (second system, own access rules) |
 | **One transaction for saving a check-in** | Five writes either all succeed or none; AI calls happen before it | Separate writes (half-saved check-ins on errors) |
-| **Quota fails closed, tracing fails open** | Cost protection must never be skipped; observability must never break the app | Treating all checks the same |
+| **Budget fails closed, tracing fails open** | Cost protection must never be skipped; observability must never break the app | Treating all checks the same |
 
 → All decisions with context: [docs/decisions.md](docs/decisions.md)
 
@@ -211,7 +211,7 @@ The AI patterns used, and where:
 - **Voice input** is transcribed and immediately discarded; audio is never stored.
 - **AI moderation** before anything is published; stories are anonymized, and comments are checked too.
 - **Crisis detection:** check-ins and Untangle classify a risk level; at elevated risk the app shows help resources instead of tips.
-- **Cost limits:** per-user (80) and global (4000) daily AI calls, enforced in the database, failing closed, plus a spending limit at OpenAI.
+- **Cost limits:** an AI budget in money per user and month and for all users per day, enforced atomically in the database and failing closed; every AI call is capped and its real cost logged ([docs/money-layer.md](docs/money-layer.md)). Plus a spending limit at OpenAI.
 - **Tracing privacy:** for real users, all text is masked before it leaves the server; only demo accounts (fictional data) are traced in full. Data stays in the EU.
 
 ## Observability
@@ -220,7 +220,7 @@ Every request is traced with **[Langfuse](https://langfuse.com)** (EU region): t
 
 ```
 checkin-chat                      6.6 s   (the request: user message in, reply out)
- ├─ check-quota                           database
+ ├─ check-budget                          database
  ├─ load-context                          database: memory, recent check-ins, metrics, plans
  ├─ find-related                          RAG
  │   ├─ embed                             AI: the message as a vector

@@ -6,6 +6,8 @@
  *   LLM_CHAT_MODEL       model for the check-in conversation
  *   LLM_EXTRACT_MODEL    model for turning a conversation into structured data
  *   LLM_ANALYSIS_MODEL   model for Deep Dives (finding patterns across check-ins)
+ *   LLM_ECONOMY_MODEL    cheaper model for all three once a user is near their
+ *                        AI budget (default gpt-5.4-mini; billing/budget.ts)
  *   TRANSCRIBE_PROVIDER  openai (default) — set separately, since not every
  *                        chat provider offers speech-to-text
  *   TRANSCRIBE_MODEL     speech-to-text model
@@ -22,8 +24,23 @@ import type { Embedder, LLMProvider, RecordCall, Transcriber } from './types.ts'
 export type { AICall, BilledUsage, ChatMessage, ChatTask, Embedder, JsonTask, LLMProvider, ReasoningEffort, RecordCall, Transcriber } from './types.ts';
 export { IncompleteResponseError } from './types.ts';
 
-/** Anything that records AI calls, e.g. a Langfuse trace. */
-type Recorder = { record: RecordCall };
+/**
+ * Anything that records AI calls, e.g. a Langfuse trace. The meter
+ * (billing/meter.ts) also carries the user's budget level: on "economy" the
+ * cheaper model answers.
+ */
+type Recorder = { record: RecordCall; level?: 'normal' | 'economy' };
+
+/** The configured model names, in one place: getLLM uses them, and so does the budget's cost estimate. */
+export function modelNames() {
+  return {
+    chat: Deno.env.get('LLM_CHAT_MODEL') ?? 'gpt-5.5',
+    extract: Deno.env.get('LLM_EXTRACT_MODEL') ?? 'gpt-5.5',
+    analysis: Deno.env.get('LLM_ANALYSIS_MODEL') ?? 'gpt-5.5',
+    economy: Deno.env.get('LLM_ECONOMY_MODEL') ?? 'gpt-5.4-mini',
+    transcribe: Deno.env.get('TRANSCRIBE_MODEL') ?? 'gpt-transcribe',
+  };
+}
 
 function openAIKey(): string {
   const apiKey = Deno.env.get('OPENAI_API_KEY');
@@ -33,15 +50,18 @@ function openAIKey(): string {
 
 export function getLLM(trace?: Recorder): LLMProvider {
   const provider = Deno.env.get('LLM_PROVIDER') ?? 'openai';
+  const models = modelNames();
+  // Near the user's budget every text task moves to the cheaper model.
+  const economy = trace?.level === 'economy';
 
   switch (provider) {
     case 'openai':
       return createOpenAIProvider({
         apiKey: openAIKey(),
         baseURL: Deno.env.get('OPENAI_BASE_URL') || undefined,
-        chatModel: Deno.env.get('LLM_CHAT_MODEL') ?? 'gpt-5.5',
-        extractModel: Deno.env.get('LLM_EXTRACT_MODEL') ?? 'gpt-5.5',
-        analysisModel: Deno.env.get('LLM_ANALYSIS_MODEL') ?? 'gpt-5.5',
+        chatModel: economy ? models.economy : models.chat,
+        extractModel: economy ? models.economy : models.extract,
+        analysisModel: economy ? models.economy : models.analysis,
         record: trace?.record,
       });
     default:

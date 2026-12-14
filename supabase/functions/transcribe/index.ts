@@ -9,7 +9,6 @@
  * the app keeps the text, not the recording (data minimization).
  */
 import { withSupabase } from 'npm:@supabase/server@1';
-import { checkQuota } from '../_shared/quota.ts';
 import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { getTranscriber } from '../_shared/llm/index.ts';
@@ -22,9 +21,6 @@ export default {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
-    const overQuota = await checkQuota(ctx.supabase);
-    if (overQuota) return overQuota;
-
     const mimeType = req.headers.get('content-type') ?? '';
     if (!mimeType.startsWith('audio/')) {
       return Response.json({ error: 'Send the recording as the request body with an audio/* Content-Type.' }, { status: 415 });

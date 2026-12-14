@@ -14,31 +14,33 @@ Every number is labelled **measured** (real token counts and costs read from the
 
 ## 1. Measured
 
-**How.** `scripts/replay-sessions.mjs` played ten sessions of the demo persona Jonas through the real Edge Functions on the local stack. Jonas's lines are scripted; the AI's replies were real calls to OpenAI. After each session the script read the rows that the functions wrote to `ai_usage`. Two runs: the current settings (no reasoning effort sent, so gpt-5.5 uses its default, medium), and `LLM_REASONING_EFFORT=low`.
+**How.** `scripts/replay-sessions.mjs` played ten sessions of the demo persona Jonas through the real Edge Functions on the local stack. Jonas's lines are scripted; the AI's replies were real calls to OpenAI. After each session the script read the rows that the functions wrote to `ai_usage`. Three runs: the current settings (no reasoning effort sent, so gpt-5.5 uses its default, medium); `LLM_REASONING_EFFORT=low`; and every text task on gpt-5.4-mini, the model the budget switches to near a user's limit.
 
-- Date: 2026-12-14. Models: gpt-5.5 for all text, text-embedding-3-small, gpt-transcribe.
+- Date: 2026-12-14. Models: gpt-5.5 for all text (gpt-5.4-mini in the third run), text-embedding-3-small, gpt-transcribe.
 - Prices (verified in OpenAI's pricing page on 2026-12-14): gpt-5.5 $5.00 input, $0.50 cached input, $30.00 output per 1M tokens; embeddings $0.02 per 1M tokens; transcription $0.0045 per minute.
 - The account had Jonas's demo history (22 check-ins over the last 4 weeks), so the prompts include his memory and matching past entries, like for a real user after a month.
-- 73 AI calls in the first run, 73 in the second. Calls cut off by the output cap: 0 and 0.
-- Total spent on the two runs: $0.58 + $0.47.
+- 73 AI calls per run. Calls that failed or were cut off by the output cap: 0, 0 and 0.
+- Total spent on the three runs: $0.58 + $0.47 + $0.06.
 
 ### Cost per session
 
-| Session | What happens | Requests | Input tokens | Output tokens | of it reasoning | Cost (current) | Cost (low effort) | Change |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Short check-in | the AI opens, 3 answers, finish | 5 | 7613 | 1323 | 622 | $0.0766 | $0.0612 | -20 % |
-| Check-in reopened | same day, 2 more answers, finish again | 4 | 7676 | 1143 | 381 | $0.0712 | $0.0600 | -16 % |
-| Long check-in | 8 answers about several topics, finish | 10 | 17782 | 1760 | 640 | $0.1391 | $0.1256 | -10 % |
-| Weekly Insights | one analysis over 4 weeks of entries | 1 | 4173 | 2125 | 1552 | $0.0846 | $0.0430 | -49 % |
-| Calm Now | 6 messages in an acute moment | 6 | 11882 | 512 | 235 | $0.0336 | $0.0440 | 31 % |
-| Stress Solving | problem, 4 answers, "Make my plan" | 6 | 10349 | 1460 | 827 | $0.0941 | $0.0787 | -16 % |
-| Plan update | one update, a new plan version | 2 | 4515 | 818 | 443 | $0.0463 | $0.0338 | -27 % |
-| Search | 2 searches by meaning | 2 | 14 | 0 | 0 | $0.0000 | $0.0000 | – |
-| Community | preview a post, publish it, 1 comment | 3 | 2073 | 648 | 222 | $0.0290 | $0.0225 | -22 % |
-| Voice input | 2 voice messages, about 10 s each | 2 | 0 | 0 | 0 | $0.0016 | $0.0016 | 0 % |
-| **All ten** |  | 41 | 66077 | 9789 | 4922 | **$0.5760** | **$0.4704** | **-18 %** |
+| Session | What happens | Requests | Input tokens | Output tokens | of it reasoning | Cost (current) | Cost (low effort) | Change | Cost (gpt-5.4-mini) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Short check-in | the AI opens, 3 answers, finish | 5 | 7613 | 1323 | 622 | $0.0766 | $0.0612 | -20 % | $0.0083 |
+| Check-in reopened | same day, 2 more answers, finish again | 4 | 7676 | 1143 | 381 | $0.0712 | $0.0600 | -16 % | $0.0082 |
+| Long check-in | 8 answers about several topics, finish | 10 | 17782 | 1760 | 640 | $0.1391 | $0.1256 | -10 % | $0.0157 |
+| Weekly Insights | one analysis over 4 weeks of entries | 1 | 4173 | 2125 | 1552 | $0.0846 | $0.0430 | -49 % | $0.0056 |
+| Calm Now | 6 messages in an acute moment | 6 | 11882 | 512 | 235 | $0.0336 | $0.0440 | 31 % | $0.0039 |
+| Stress Solving | problem, 4 answers, "Make my plan" | 6 | 10349 | 1460 | 827 | $0.0941 | $0.0787 | -16 % | $0.0106 |
+| Plan update | one update, a new plan version | 2 | 4515 | 818 | 443 | $0.0463 | $0.0338 | -27 % | $0.0053 |
+| Search | 2 searches by meaning | 2 | 14 | 0 | 0 | $0.0000 | $0.0000 | – | $0.0000 |
+| Community | preview a post, publish it, 1 comment | 3 | 2073 | 648 | 222 | $0.0290 | $0.0225 | -22 % | $0.0033 |
+| Voice input | 2 voice messages, about 10 s each | 2 | 0 | 0 | 0 | $0.0016 | $0.0016 | 0 % | $0.0016 |
+| **All ten** |  | 41 | 66077 | 9789 | 4922 | **$0.5760** | **$0.4704** | **-18 %** | **$0.0623** |
 
-All numbers in this table are **measured**. One caution: the AI's replies differ between the two runs, so single sessions vary by chance (Calm Now was even more expensive in the low run, because fewer of its input tokens came from the cache). The total is the more reliable comparison.
+All numbers in this table are **measured**; the token columns are from the run with the current settings. One caution: the AI's replies differ between runs, so single sessions vary by chance (Calm Now was even more expensive in the low run, because fewer of its input tokens came from the cache). The totals are the more reliable comparison.
+
+**The cheaper model costs 11 % of the main one** (**measured**). Its prices are 15 % of gpt-5.5's ($0.75 input, $4.50 output per 1M tokens); it comes out even lower because it used no reasoning tokens and wrote slightly shorter answers. Every feature worked with it: no call failed or was cut off. Whether its answers are as good was **not** evaluated.
 
 ### Cost per kind of call (current settings)
 
@@ -97,9 +99,9 @@ Cost per user per month = sessions × the measured cost of each session:
 |---|---:|---:|---:|
 | Current settings (gpt-5.5, default effort) | **$0.79** (€0.73) | **$2.23** (€2.06) | **$5.37** (€4.96) |
 | Low reasoning effort | $0.58 (€0.53) | $1.76 (€1.63) | $4.58 (€4.23) |
-| Cheaper model for everything (gpt-5.4-mini) | $0.12 (€0.11) | $0.35 (€0.32) | $0.87 (€0.80) |
+| Cheaper model for everything (gpt-5.4-mini) | $0.08 (€0.07) | $0.25 (€0.23) | $0.65 (€0.60) |
 
-All **assumed**: the session costs are measured, the session counts are not. The gpt-5.4-mini row is **assumed** twice: it applies the mini price ($0.75 input, $4.50 output per 1M, 15 % of gpt-5.5) to the token counts measured with gpt-5.5; the mini model was not run, and its quality for this app is untested.
+All **assumed**: the session costs are measured (each row with its own replay run), the session counts are not.
 
 ### The abusive case
 
@@ -144,10 +146,10 @@ The budget (decision 28) uses these numbers as its defaults; they are rows in th
 
 | Plan | Budget per month | Cheaper model from | Paused at | Why |
 |---|---:|---:|---:|---|
-| free | €1.00 | €0.50 | €2.00 | About 7 check-ins at full quality to try the app, then the cheaper model. A free user who checks in every day costs about €0.74 a month. |
+| free | €1.00 | €0.50 | €2.00 | About 7 check-ins at full quality to try the app, then the cheaper model. A free user who checks in every day costs about €0.68 a month. |
 | subscriber | €3.00 | €2.40 | €6.00 | The typical user (€2.06) never notices it. The pause point is about what a €7.99 subscription brings in (€5.71). |
 
-With the budget, the heavy subscriber no longer costs €4.96 but about **€2.78** a month: full quality up to €2.40, the cheaper model (15 % of the price) for the rest. Nobody in the three profiles gets paused; reaching the pause point takes about 13× the typical usage. The most a subscriber can ever cost is €6.00 a month, instead of $588. All **assumed**.
+With the budget, the heavy subscriber no longer costs €4.96 but about **€2.68** a month: full quality up to €2.40, the cheaper model (11 % of the cost) for the rest. Nobody in the three profiles gets paused; reaching the pause point takes about 17× the typical usage. The most a subscriber can ever cost is €6.00 a month, instead of $588. All **assumed**.
 
 The global limit for all users together is €25 a day (**assumed**; the old limit of 4,000 calls a day was worth about $56 at the measured average of $0.0140 per request).
 

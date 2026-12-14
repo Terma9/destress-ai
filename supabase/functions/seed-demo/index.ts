@@ -11,7 +11,6 @@
  * Only works on accounts without check-ins, so real entries never mix with demo data.
  */
 import { withSupabase } from 'npm:@supabase/server@1';
-import { checkQuota } from '../_shared/quota.ts';
 import { metered } from '../_shared/billing/meter.ts';
 import { span, traced } from '../_shared/tracing.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -45,8 +44,6 @@ export default {
     if (req.method !== 'POST') {
       return Response.json({ error: 'Use POST.' }, { status: 405 });
     }
-    const overQuota = await checkQuota(ctx.supabase);
-    if (overQuota) return overQuota;
     const today = parseDay(await req.json().catch(() => null)) ?? toDay(new Date());
     const at = dater(today);
     const db = ctx.supabase;

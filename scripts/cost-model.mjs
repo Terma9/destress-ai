@@ -62,21 +62,12 @@ const BUDGET = { free: 1.0, subscriber: 3.0, economyAt: { free: 0.5, subscriber:
 // ─── Measured input ──────────────────────────────────────────────────────
 
 const load = (label) => JSON.parse(readFileSync(`docs/cost-report/replay-${label}.json`, 'utf8'));
-const runs = { default: load('default'), low: load('low') };
+const runs = { default: load('default'), low: load('low'), economy: load('economy') };
 const sessionOf = (run, name) => run.sessions.find((s) => s.session === name);
 const isText = (call) => call.task === 'chat' || call.task.startsWith('json:');
 
-/** What the same tokens would cost on another model (text calls only; embeddings and audio stay). */
-const repriced = (call, model) => {
-  if (!isText(call)) return call.cost_micro_usd;
-  const p = PRICE[model];
-  return Math.ceil(((call.input_tokens - call.cached_input_tokens) * p.input + call.cached_input_tokens * p.cached + call.output_tokens * p.output) / 1_000_000);
-};
-const sessionCost = (run, name, model) => {
-  const s = sessionOf(run, name);
-  return model ? s.calls.reduce((sum, c) => sum + repriced(c, model), 0) : s.cost_micro_usd;
-};
-const profileCost = (profile, run, model) => Object.entries(PROFILES[profile]).reduce((sum, [name, n]) => sum + n * sessionCost(run, name, model), 0);
+const sessionCost = (run, name) => sessionOf(run, name).cost_micro_usd;
+const profileCost = (profile, run) => Object.entries(PROFILES[profile]).reduce((sum, [name, n]) => sum + n * sessionCost(run, name), 0);
 
 // ─── Formatting ──────────────────────────────────────────────────────────
 
@@ -125,7 +116,7 @@ for (const c of allCalls(runs.low)) {
 const monthly = Object.fromEntries(Object.keys(PROFILES).map((p) => [p, {
   default: profileCost(p, runs.default),
   low: profileCost(p, runs.low),
-  economy: profileCost(p, runs.default, 'gpt-5.4-mini'),
+  economy: profileCost(p, runs.economy),
 }]));
 
 // The abusive case: what the old limit of 80 calls a day lets through.
@@ -136,7 +127,9 @@ const maxChatTurn = Math.ceil((maxInputTokens * PRICE['gpt-5.5'].input + CHAT_CA
 const abusive = { chatbot: OLD_CALLS_PER_DAY * 30 * avgChatTurn, maxSize: OLD_CALLS_PER_DAY * 30 * maxChatTurn };
 
 const shortCheckin = sessionCost(d, 'checkin-short');
-const economyRatio = PRICE['gpt-5.4-mini'].output / PRICE['gpt-5.5'].output;
+/** What the cheaper model cost for the same ten sessions, as a share of the main model (measured). */
+const economyRatio = sum(runs.economy.sessions, 'cost_micro_usd') / sum(runs.default.sessions, 'cost_micro_usd');
+const priceRatio = PRICE['gpt-5.4-mini'].output / PRICE['gpt-5.5'].output;
 
 // What a user costs under the budget: full price up to the switch point, the cheaper model after it, never above the pause point.
 const underBudget = (fullCostMicro, plan) => {
@@ -170,28 +163,29 @@ out([
 ].join('\n'));
 
 out('## 1. Measured');
-out(`**How.** \`scripts/replay-sessions.mjs\` played ten sessions of the demo persona Jonas through the real Edge Functions on the local stack. Jonas's lines are scripted; the AI's replies were real calls to OpenAI. After each session the script read the rows that the functions wrote to \`ai_usage\`. Two runs: the current settings (no reasoning effort sent, so gpt-5.5 uses its default, medium), and \`LLM_REASONING_EFFORT=low\`.`);
+out(`**How.** \`scripts/replay-sessions.mjs\` played ten sessions of the demo persona Jonas through the real Edge Functions on the local stack. Jonas's lines are scripted; the AI's replies were real calls to OpenAI. After each session the script read the rows that the functions wrote to \`ai_usage\`. Three runs: the current settings (no reasoning effort sent, so gpt-5.5 uses its default, medium); \`LLM_REASONING_EFFORT=low\`; and every text task on gpt-5.4-mini, the model the budget switches to near a user's limit.`);
 out([
-  `- Date: ${d.recorded_at.slice(0, 10)}. Models: gpt-5.5 for all text, text-embedding-3-small, gpt-transcribe.`,
+  `- Date: ${d.recorded_at.slice(0, 10)}. Models: gpt-5.5 for all text (gpt-5.4-mini in the third run), text-embedding-3-small, gpt-transcribe.`,
   `- Prices (verified in OpenAI's pricing page on 2026-12-14): gpt-5.5 $5.00 input, $0.50 cached input, $30.00 output per 1M tokens; embeddings $0.02 per 1M tokens; transcription $0.0045 per minute.`,
   `- The account had Jonas's demo history (22 check-ins over the last 4 weeks), so the prompts include his memory and matching past entries, like for a real user after a month.`,
-  `- ${allCalls(d).length} AI calls in the first run, ${allCalls(runs.low).length} in the second. Calls cut off by the output cap: ${notOk(d)} and ${notOk(runs.low)}.`,
-  `- Total spent on the two runs: ${usd(d.run_cost_micro_usd, 2)} + ${usd(runs.low.run_cost_micro_usd, 2)}.`,
+  `- ${allCalls(d).length} AI calls per run. Calls that failed or were cut off by the output cap: ${notOk(d)}, ${notOk(runs.low)} and ${notOk(runs.economy)}.`,
+  `- Total spent on the three runs: ${usd(d.run_cost_micro_usd, 2)} + ${usd(runs.low.run_cost_micro_usd, 2)} + ${usd(runs.economy.run_cost_micro_usd, 2)}.`,
 ].join('\n'));
 
 out('### Cost per session');
 out(table(
-  ['Session', 'What happens', 'Requests', 'Input tokens', 'Output tokens', 'of it reasoning', 'Cost (current)', 'Cost (low effort)', 'Change'],
+  ['Session', 'What happens', 'Requests', 'Input tokens', 'Output tokens', 'of it reasoning', 'Cost (current)', 'Cost (low effort)', 'Change', 'Cost (gpt-5.4-mini)'],
   names.map((name) => {
     const s = sessionOf(d, name);
     const low = sessionCost(runs.low, name);
     return [
       SESSION_TEXT[name][0], SESSION_TEXT[name][1], s.requests, sum(s.calls, 'input_tokens'), sum(s.calls, 'output_tokens'), sum(s.calls, 'reasoning_tokens'),
-      usd(s.cost_micro_usd, 4), usd(low, 4), s.cost_micro_usd > 1000 ? pct(low / s.cost_micro_usd - 1) : '–',
+      usd(s.cost_micro_usd, 4), usd(low, 4), s.cost_micro_usd > 1000 ? pct(low / s.cost_micro_usd - 1) : '–', usd(sessionCost(runs.economy, name), 4),
     ];
-  }).concat([['**All ten**', '', sum(d.sessions, 'requests'), sum(allCalls(d), 'input_tokens'), sum(allCalls(d), 'output_tokens'), sum(allCalls(d), 'reasoning_tokens'), `**${usd(total(d), 4)}**`, `**${usd(total(runs.low), 4)}**`, `**${pct(total(runs.low) / total(d) - 1)}**`]]),
+  }).concat([['**All ten**', '', sum(d.sessions, 'requests'), sum(allCalls(d), 'input_tokens'), sum(allCalls(d), 'output_tokens'), sum(allCalls(d), 'reasoning_tokens'), `**${usd(total(d), 4)}**`, `**${usd(total(runs.low), 4)}**`, `**${pct(total(runs.low) / total(d) - 1)}**`, `**${usd(total(runs.economy), 4)}**`]]),
 ));
-out(`All numbers in this table are ${M}. One caution: the AI's replies differ between the two runs, so single sessions vary by chance (Calm Now was even more expensive in the low run, because fewer of its input tokens came from the cache). The total is the more reliable comparison.`);
+out(`All numbers in this table are ${M}; the token columns are from the run with the current settings. One caution: the AI's replies differ between runs, so single sessions vary by chance (Calm Now was even more expensive in the low run, because fewer of its input tokens came from the cache). The totals are the more reliable comparison.`);
+out(`**The cheaper model costs ${pct(economyRatio)} of the main one** (${M}). Its prices are ${pct(priceRatio)} of gpt-5.5's ($0.75 input, $4.50 output per 1M tokens); it comes out even lower because it used no reasoning tokens and wrote slightly shorter answers. Every feature worked with it: no call failed or was cut off. Whether its answers are as good was **not** evaluated.`);
 
 out('### Cost per kind of call (current settings)');
 out(table(
@@ -235,7 +229,7 @@ out(table(
     ['Cheaper model for everything (gpt-5.4-mini)', ...Object.keys(PROFILES).map((p) => `${usd(monthly[p].economy)} (${eur(microToEur(monthly[p].economy))})`)],
   ],
 ));
-out(`All ${A}: the session costs are measured, the session counts are not. The gpt-5.4-mini row is ${A} twice: it applies the mini price ($0.75 input, $4.50 output per 1M, ${pct(economyRatio)} of gpt-5.5) to the token counts measured with gpt-5.5; the mini model was not run, and its quality for this app is untested.`);
+out(`All ${A}: the session costs are measured (each row with its own replay run), the session counts are not.`);
 
 out('### The abusive case');
 out(`The old limit was ${OLD_CALLS_PER_DAY} AI requests per user and day. Counted in money (${A}, calculated from the limits and prices):`);
@@ -290,7 +284,7 @@ out(table(
     ['subscriber', eur(BUDGET.subscriber), eur(BUDGET.subscriber * BUDGET.economyAt.subscriber), eur(BUDGET.subscriber * BUDGET.pauseAt), `The typical user (${eur(typicalEur)}) never notices it. The pause point is about what a €7.99 subscription brings in (${eur(proceedsEur(7.99))}).`],
   ],
 ));
-out(`With the budget, the heavy subscriber no longer costs ${eur(heavyEur)} but about **${eur(underBudget(monthly.heavy.default, 'subscriber'))}** a month: full quality up to ${eur(BUDGET.subscriber * BUDGET.economyAt.subscriber)}, the cheaper model (${pct(economyRatio)} of the price) for the rest. Nobody in the three profiles gets paused; reaching the pause point takes about ${Math.round((BUDGET.subscriber * BUDGET.economyAt.subscriber + (BUDGET.subscriber * (BUDGET.pauseAt - BUDGET.economyAt.subscriber)) / economyRatio) / typicalEur)}× the typical usage. The most a subscriber can ever cost is ${eur(BUDGET.subscriber * BUDGET.pauseAt)} a month, instead of ${usd(abusive.maxSize, 0)}. All ${A}.`);
+out(`With the budget, the heavy subscriber no longer costs ${eur(heavyEur)} but about **${eur(underBudget(monthly.heavy.default, 'subscriber'))}** a month: full quality up to ${eur(BUDGET.subscriber * BUDGET.economyAt.subscriber)}, the cheaper model (${pct(economyRatio)} of the cost) for the rest. Nobody in the three profiles gets paused; reaching the pause point takes about ${Math.round((BUDGET.subscriber * BUDGET.economyAt.subscriber + (BUDGET.subscriber * (BUDGET.pauseAt - BUDGET.economyAt.subscriber)) / economyRatio) / typicalEur)}× the typical usage. The most a subscriber can ever cost is ${eur(BUDGET.subscriber * BUDGET.pauseAt)} a month, instead of ${usd(abusive.maxSize, 0)}. All ${A}.`);
 out(`The global limit for all users together is ${eur(BUDGET.globalPerDay, 0)} a day (${A}; the old limit of 4,000 calls a day was worth about ${usd(4000 * Math.round(total(d) / sum(d.sessions, 'requests')), 0)} at the measured average of ${usd(total(d) / sum(d.sessions, 'requests'), 4)} per request).`);
 
 out('## 5. Limits of this report');

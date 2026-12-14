@@ -33,7 +33,7 @@ flowchart TB
             F3["deep-dive-generate · search-checkins"]
             F4["community-publish · community-comment"]
             F5["transcribe · seed-demo"]
-            Shared["_shared: llm adapter, prompts, rag,<br/>tracing, quota, validation"]
+            Shared["_shared: llm adapter, prompts, rag,<br/>tracing, billing, validation"]
         end
         DB[("Postgres<br/>RLS on every table<br/>pgvector (HNSW, cosine)")]
     end
@@ -69,7 +69,7 @@ sequenceDiagram
     participant AI as OpenAI
 
     App->>F: POST messages (JWT)
-    F->>DB: use_ai_quota() (per user + global, fails closed)
+    F->>DB: ai_budget_admit() (per user + global, fails closed)
     F->>DB: load context in parallel<br/>memory, last 3 check-ins, 7 days of values,<br/>reflections, open plans, weekly question
     F->>AI: embed the last user message
     F->>DB: match_chunks() vector search (RLS)
@@ -78,7 +78,7 @@ sequenceDiagram
     F->>AI: stream the reply
     AI-->>F: text chunks
     F-->>App: text chunks (plain text stream)
-    Note over F: after the last chunk: spans sent to Langfuse (waitUntil)
+    Note over F: after the last chunk (waitUntil): cost of each AI call<br/>written to ai_usage, budget estimate released, spans sent to Langfuse
 ```
 
 **The system prompt** combines: who the user is (name + memory), how the last days went (recent check-ins and values), open Untangle plans to follow up, the weekly question, and up to two related past conversations from RAG. The prompt tells the model that old conversations are optional context and that its own earlier lines there aren't facts about the user (see [lessons](lessons-learned.md#2-models-believe-their-own-words)).
@@ -119,7 +119,7 @@ Afterwards the app shows the **review step**: the suggested values with their re
 
 ## Edge Functions
 
-All in `supabase/functions/`, each wrapped in `withSupabase({ auth: 'user' })` (verifies the JWT, creates an RLS client) and `traced()` (Langfuse). Each one checks the AI quota first.
+All in `supabase/functions/`, each wrapped in `withSupabase({ auth: 'user' })` (verifies the JWT, creates an RLS client) and `traced()` (Langfuse) and `metered()` (the money layer: budget check first, then every AI call is written to the cost log; see [money-layer.md](money-layer.md)).
 
 | Function | What it does | AI calls |
 |---|---|---|
@@ -144,7 +144,7 @@ All in `supabase/functions/`, each wrapped in `withSupabase({ auth: 'user' })` (
 | `untangle.ts` | Calm Now and Stress Solving prompts, plan schema and validation, context loading |
 | `rag.ts` | Topic chunks, indexing, vector search, small-to-big conversation loading |
 | `community.ts` | Writing, anonymizing and moderating posts and comments |
-| `quota.ts` | Daily AI limits (fails closed) |
+| `billing/` | The money layer: `metered()` wraps every handler with the budget check (fails closed), the cost log and the release; see [money-layer.md](money-layer.md) |
 | `tracing.ts` | Langfuse tracing (fails open) |
 | `validation.ts` | Input checks: message format and length, dates, languages |
 
@@ -230,9 +230,9 @@ erDiagram
     }
 ```
 
-Every table has `user_id` (default `auth.uid()`) and RLS policies. Also: `story_reports` (3 reports hide a story), `ai_usage` (daily counters, no user access).
+Every table has `user_id` (default `auth.uid()`) and RLS policies. Also: `story_reports` (3 reports hide a story), and the money-layer tables (`ai_usage` cost log, `model_prices`, `billing_plans`, budget counters; server-only, no user access; see [money-layer.md](money-layer.md)).
 
-**Migrations** (`supabase/migrations/`) tell the story of the project in order: initial schema → Deep Dives → embeddings → topic chunks → Untangle → community → one check-in per day → Weekly Insights → plan history → blog + comments → AI quota → private demo stories → the check-in transaction.
+**Migrations** (`supabase/migrations/`) tell the story of the project in order: initial schema → Deep Dives → embeddings → topic chunks → Untangle → community → one check-in per day → Weekly Insights → plan history → blog + comments → AI quota → private demo stories → the check-in transaction → the money layer (cost log, budget, …).
 
 ---
 
@@ -278,7 +278,7 @@ Why not one vector per check-in, or per message: see [lessons](lessons-learned.m
 | Layer | Protection |
 |---|---|
 | **Database** | RLS on every table; policies compare `user_id` with `auth.uid()`. Column privileges on `success_stories`: users can't set a story to published. Feed and story reads only through `security definer` functions that return no user ids. |
-| **Functions** | Every function verifies the JWT, runs database calls as the user, validates input, and checks the daily quota (80 calls per user, 4000 overall) before any AI call. The service role key is only used for the few writes users must not do themselves (publishing, comments, the demo flag). |
+| **Functions** | Every function verifies the JWT, runs database calls as the user, validates input, and checks the AI budget (per user and month, and for all users per day, in money) before any AI call. The service role key is only used for the few writes users must not do themselves (publishing, comments, the demo flag). |
 | **Secrets** | `OPENAI_API_KEY`, `LANGFUSE_*` and the service role key exist only as Supabase secrets. The app holds only the public project URL and publishable key. |
 | **AI safety** | Risk level in check-ins and Untangle → crisis resources instead of tips. Moderation before publishing. Prompts forbid diagnoses. |
 | **Demo** | `seed-demo` sets `app_metadata.demo = true` with the service role; users can't change `app_metadata`, so tracing can trust it. Demo stories are only visible to their own account. |
@@ -296,7 +296,7 @@ Why not one vector per check-in, or per message: see [lessons](lessons-learned.m
 - **Fails open:** without keys, or when Langfuse is slow or down (5 s timeout), tracing is skipped and the request works as before. GET requests (warm-up pings) aren't traced.
 - **Privacy:** for real users, every input and output is replaced by its shape and size (`[masked: 412 chars]`) before it leaves the server; numbers stay. Demo accounts are sent in full.
 
-**Warm-up:** on app start, `src/lib/warmup.ts` sends a GET to each function. `traced()` answers it right away with 204, before any quota check or AI call, but the request starts the function, so the first real use skips most of the cold start.
+**Warm-up:** on app start, `src/lib/warmup.ts` sends a GET to each function. `traced()` answers it right away with 204, before any budget check or AI call, but the request starts the function, so the first real use skips most of the cold start.
 
 ---
 
