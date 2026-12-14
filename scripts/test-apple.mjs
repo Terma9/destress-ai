@@ -66,6 +66,8 @@ if (probe.status === 404 || probe.status === 503) {
 check('something that isn\'t a signed notification: 401', probe.status === 401, `HTTP ${probe.status}`);
 const forged = notification('CONSUMPTION_REQUEST', transaction({ appAccountToken: someone.id }), { chain: 'forged' });
 check('a notification with a valid chain under another root: 401', (await post(forged.body)).status === 401);
+const otherPurpose = notification('CONSUMPTION_REQUEST', transaction({ appAccountToken: someone.id }), { chain: 'otherPurpose' });
+check('a certificate of the trusted root that is not for App Store notifications: 401', (await post(otherPurpose.body)).status === 401);
 const wrongKey = notification('CONSUMPTION_REQUEST', transaction({ appAccountToken: someone.id }), { chain: 'wrongKey' });
 check('the right certificates but signed with another key: 401', (await post(wrongKey.body)).status === 401);
 const [h, p, s] = good.body.signedPayload.split('.');
@@ -85,7 +87,7 @@ await use(someone.id, 20_000, 30); // $0.10, the next day
 await use(someone.id, 400_000, -48); // before the purchase: doesn't count
 uuids.push(good.payload.notificationUUID);
 const first = await post(good.body);
-check('Apple gets 200', first.status === 200 && first.json?.status === 'processed' && first.json.request === 'prepared', first.text);
+check('Apple gets 200, and the answer says nothing about the account', first.status === 200 && JSON.stringify(first.json) === '{"ok":true}', first.text);
 let row = await request(good.payload.notificationUUID);
 check('the answer is prepared for the right transaction and user', row?.status === 'prepared' && row.transaction_id === goodTx.transactionId && row.user_id === someone.id && row.product_id === 'destress_monthly' && row.reason === 'UNSATISFIED_WITH_PURCHASE', JSON.stringify(row)?.slice(0, 300));
 check('the body is exactly what Apple\'s endpoint takes', Object.keys(row.request_body).sort().join() === 'customerConsented,deliveryStatus,refundPreference,sampleContentProvided' && row.request_body.customerConsented === true && row.request_body.deliveryStatus === 'DELIVERED' && row.request_body.sampleContentProvided === true && row.request_body.refundPreference === 'GRANT_PRORATED', JSON.stringify(row.request_body));
@@ -152,6 +154,10 @@ const event = webhook('INITIAL_PURCHASE', viaRevenueCat.id, { original_transacti
 await asServer('POST', 'revenuecat_events', { event_id: event.id, type: event.type, app_user_id: event.app_user_id, payload: event, status: 'processed' });
 result = await refundRequest(null, tx);
 check('without an appAccountToken the RevenueCat event of the purchase identifies the user', result.row?.user_id === viaRevenueCat.id && result.row.status === 'prepared', JSON.stringify(result.row)?.slice(0, 200));
+// The appAccountToken is set by the app, so a tampered app could name another account.
+// What the server recorded about the purchase wins.
+result = await refundRequest(someone, tx);
+check('if the token names another account than the purchase was booked on, the purchase\'s account counts', result.row?.user_id === viaRevenueCat.id, result.row?.user_id);
 result = await refundRequest(null, {});
 check('a transaction nobody knows: user_unknown, nothing prepared', result.res.status === 200 && result.row?.status === 'user_unknown' && result.row.request_body === null && result.row.user_id === null);
 result = await refundRequest({ id: crypto.randomUUID() });
@@ -164,12 +170,17 @@ const renewal = notification('DID_RENEW', transaction({ appAccountToken: someone
 uuids.push(renewal.payload.notificationUUID);
 const renewed = await post(renewal.body);
 inbox = await stored(renewal.payload.notificationUUID);
-check('a renewal: 200, ignored (RevenueCat reports those)', renewed.status === 200 && renewed.json?.status === 'ignored' && inbox?.status === 'ignored' && /RevenueCat/.test(inbox.note), inbox?.note);
+check('a renewal: 200, ignored (RevenueCat reports those)', renewed.status === 200 && inbox?.status === 'ignored' && /RevenueCat/.test(inbox.note), inbox?.note);
 check('and no consumption request', (await request(renewal.payload.notificationUUID)) === undefined);
 const otherApp = notification('CONSUMPTION_REQUEST', transaction({ appAccountToken: someone.id }), { data: { bundleId: 'com.example.other' } });
 uuids.push(otherApp.payload.notificationUUID);
 await post(otherApp.body);
 check('a refund request for another app is ignored', (await stored(otherApp.payload.notificationUUID))?.note === 'for another app' && (await request(otherApp.payload.notificationUUID)) === undefined);
+// The notification names our app, the transaction inside it another one.
+const otherTx = notification('CONSUMPTION_REQUEST', transaction({ appAccountToken: someone.id, bundleId: 'com.example.other' }));
+uuids.push(otherTx.payload.notificationUUID);
+await post(otherTx.body);
+check('and so is one whose transaction belongs to another app', (await stored(otherTx.payload.notificationUUID))?.note === 'for another app' && (await request(otherTx.payload.notificationUUID)) === undefined);
 
 // ─── 8. Clients ──────────────────────────────────────────────────────────
 

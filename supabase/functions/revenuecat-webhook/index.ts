@@ -15,7 +15,8 @@
  * read the user's current state from RevenueCat, store it if newer.
  */
 import { adminClient } from '../_shared/billing/admin.ts';
-import { handleEvent, parseEvent, revenueCatConfig, verifyWebhook } from '../_shared/billing/revenuecat.ts';
+import { readLimited } from '../_shared/billing/body.ts';
+import { handleEvent, parseEvent, revenueCatConfig, verifyWebhook, verifyWebhookHeaders } from '../_shared/billing/revenuecat.ts';
 
 /** RevenueCat's events are a few KB. Anything much larger is not from RevenueCat. */
 const MAX_BYTES = 256 * 1024;
@@ -24,19 +25,22 @@ export default {
   async fetch(req: Request): Promise<Response> {
     if (req.method !== 'POST') return Response.json({ error: 'Use POST.' }, { status: 405 });
 
-    // The signature is calculated over the exact bytes, so read the body as text first.
-    const raw = await req.text();
-    if (raw.length > MAX_BYTES) return Response.json({ error: 'Too large.' }, { status: 413 });
-
-    const verdict = await verifyWebhook(req.headers, raw, {
+    const secrets = {
       authHeader: Deno.env.get('REVENUECAT_WEBHOOK_AUTH') || undefined,
       signingSecret: Deno.env.get('REVENUECAT_WEBHOOK_SECRET') || undefined,
-    });
-    if (verdict === 'not-configured') {
+    };
+    // First what the headers alone can tell: nothing of a stranger's body is read.
+    const early = verifyWebhookHeaders(req.headers, secrets);
+    if (early === 'not-configured') {
       console.error('revenuecat-webhook: neither REVENUECAT_WEBHOOK_AUTH nor REVENUECAT_WEBHOOK_SECRET is set; refusing all events.');
       return Response.json({ error: 'Webhook is not configured.' }, { status: 503 });
     }
-    if (verdict !== 'ok') return Response.json({ error: 'Unauthorized.' }, { status: 401 });
+    if (early !== 'ok') return Response.json({ error: 'Unauthorized.' }, { status: 401 });
+
+    // The signature is calculated over the exact bytes, so the body is read as text.
+    const raw = await readLimited(req, MAX_BYTES);
+    if (raw === null) return Response.json({ error: 'Too large.' }, { status: 413 });
+    if ((await verifyWebhook(req.headers, raw, secrets)) !== 'ok') return Response.json({ error: 'Unauthorized.' }, { status: 401 });
 
     let body: unknown;
     try {

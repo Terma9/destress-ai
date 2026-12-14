@@ -11,7 +11,7 @@
  *      npm run test:entitlements
  */
 import { asServer, asUser, check, createUser, deleteUser, finish, psql, rpc, section, signUp, URL } from './lib/local.mjs';
-import { noPurchases, subscriber, transfer, webhook } from './fixtures/revenuecat.mjs';
+import { ENTITLEMENT, noPurchases, subscriber, transfer, webhook } from './fixtures/revenuecat.mjs';
 
 const RC = `http://127.0.0.1:${process.env.MOCK_REVENUECAT_PORT ?? 54398}`;
 const AUTH = 'Bearer test-webhook-auth'; // REVENUECAT_WEBHOOK_AUTH in supabase/functions/.env.mock
@@ -73,6 +73,9 @@ check('with a wrong value: 401', (await post(probe, { auth: 'Bearer guess' })).s
 check('with a user\'s login instead: 401', (await post(probe, { auth: `Bearer ${(await signUp()).token}` })).status === 401);
 check('nothing was stored and no state changed', (await inbox(probe.event.id)) === undefined && (await entitlement(stranger.id)) === undefined);
 check('GET is refused', (await fetch(`${URL}/functions/v1/revenuecat-webhook`, { headers: { Authorization: AUTH } })).status === 405);
+const huge = JSON.stringify({ ...probe, padding: 'x'.repeat(300_000) });
+check('a body far larger than any event: 413', (await post(null, { raw: huge })).status === 413);
+check('and from a stranger it is refused before it is read: 401', (await post(null, { raw: huge, auth: 'Bearer guess' })).status === 401);
 check('a body that isn\'t JSON: 400', (await post(null, { raw: 'not json' })).status === 400);
 check('JSON that isn\'t an event: 400', (await post({ api_version: '1.0', event: { type: 'RENEWAL' } })).status === 400);
 
@@ -170,6 +173,21 @@ await post(webhook('INITIAL_PURCHASE', h.id, { environment: 'SANDBOX' }));
 check('a sandbox purchase (a test build) gives no subscription in production', (await planOf(h.id)) === 'free' && (await entitlement(h.id)).has_entitlement === false);
 
 // ─── 6. Events we don't know, and events without one of our users ────────
+
+// A one-time purchase (a lifetime product) has no subscription record: it is listed under non_subscriptions.
+const lifetime = (sandbox) => ({
+  entitlements: { [ENTITLEMENT]: { expires_date: null, grace_period_expires_date: null, product_identifier: 'destress_lifetime', purchase_date: new Date(Date.now() - 86_400_000).toISOString() } },
+  subscriptions: {},
+  non_subscriptions: { destress_lifetime: [{ id: 'abc123', is_sandbox: sandbox, purchase_date: new Date(Date.now() - 86_400_000).toISOString(), store: 'app_store' }] },
+});
+const once = await newUser();
+await setState(once.id, lifetime(true));
+await post(webhook('NON_RENEWING_PURCHASE', once.id));
+check('a one-time purchase from a test build (sandbox) gives no access in production', (await planOf(once.id)) === 'free' && (await entitlement(once.id))?.has_entitlement === false);
+await setState(once.id, lifetime(false));
+await post(webhook('NON_RENEWING_PURCHASE', once.id));
+row = await entitlement(once.id);
+check('a real one-time purchase does: subscriber without an end date', (await planOf(once.id)) === 'subscriber' && row.expires_at === null && row.store === 'app_store');
 
 section('6) Unknown and unusable events');
 const i = await newUser();

@@ -43,6 +43,13 @@ type AdmitRow = {
   retry_after_seconds: number | null;
 };
 
+/**
+ * An answer from the database itself: a Postgres error code ("40001") or a
+ * PostgREST one ("PGRST…"). The statement was rolled back. A timeout or a
+ * network failure has no such code.
+ */
+const refusedByDatabase = (error: { code?: string }) => /^(PGRSTd+|[0-9A-Z]{5})$/.test(error.code ?? '');
+
 /** Throws if the database can't be reached: the caller then refuses the request. */
 export async function admit(admin: SupabaseClient, userId: string, need: Need, models: Models): Promise<Admission> {
   const { data, error } = await admin
@@ -73,9 +80,14 @@ export async function admit(admin: SupabaseClient, userId: string, need: Need, m
 }
 
 /**
- * Never throws. If it fails twice, the estimate stays in `pending` (the safe
+ * Never throws. If it fails, the estimate stays in `pending` (the safe
  * side: the user has a little less room) until the database drops it as
  * stale, 15 minutes after the row's last admission.
+ *
+ * It is tried a second time only when the database answered with an error:
+ * then the first try changed nothing. After a timeout or a lost connection
+ * nobody knows whether it arrived, and releasing twice would take another
+ * running request's reservation away, so it is left reserved.
  */
 export async function release(admin: SupabaseClient, userId: string, admission: Extract<Admission, { allowed: true }>): Promise<boolean> {
   let lastError: unknown;
@@ -89,10 +101,12 @@ export async function release(admin: SupabaseClient, userId: string, admission: 
           p_estimate_micro_usd: admission.estimate,
         })
         .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
-      if (error) throw error;
-      return true;
+      if (!error) return true;
+      lastError = error;
+      if (!refusedByDatabase(error)) break;
     } catch (err) {
-      lastError = err;
+      lastError = err; // thrown = never answered
+      break;
     }
   }
   console.error('ai_budget_not_released', JSON.stringify({ estimate: admission.estimate, day: admission.day, reason: String((lastError as Error)?.message ?? lastError) }));

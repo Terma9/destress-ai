@@ -33,6 +33,7 @@ Are the functions running? npm run functions:mock`);
   if (costs?.alerts) parts.push(`${costs.alerts.length} alert(s)`);
   if (costs?.forecast) parts.push(`forecast $${(costs.forecast.expected_micro_usd / 1e6).toFixed(2)}`);
   if (revenuecat?.found !== undefined) parts.push(`${revenuecat.found} open RevenueCat event(s)`);
+  if (revenuecat?.lapsed?.found) parts.push(`${revenuecat.lapsed.found} lapsed subscription(s) re-read (${revenuecat.lapsed.renewed} renewed)`);
   console.log(`${day}: ${parts.join(' · ') || JSON.stringify(res.json)}`);
   for (const a of costs?.alerts ?? []) console.log(`    ! ${a.message}`);
 }

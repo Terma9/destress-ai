@@ -22,7 +22,9 @@ import {
   type SubscriberResponse,
   userIdsOf,
   verifyWebhook,
+  verifyWebhookHeaders,
 } from '../_shared/billing/revenuecat.ts';
+import { readLimited } from '../_shared/billing/body.ts';
 
 const USER = '0b9f6c2e-7d1a-4c3b-9e8f-1a2b3c4d5e6f';
 const OTHER = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
@@ -178,6 +180,42 @@ Deno.test('state: a sandbox purchase counts only when sandbox is allowed', () =>
   const allowed = entitlementFrom(response, { allowSandbox: true });
   assertEquals(allowed.hasEntitlement, true);
   assertEquals(allowed.sandbox, true);
+});
+
+Deno.test('state: a one-time purchase (lifetime) is checked for sandbox too', () => {
+  const LIFETIME = { expires_date: null, product_identifier: 'lifetime', purchase_date: '2026-12-01T09:00:00Z' };
+  const bought = (is_sandbox: boolean) => ({
+    request_date: '2026-12-14T10:00:00Z', request_date_ms: NOW,
+    subscriber: { entitlements: { pro: LIFETIME }, subscriptions: {}, non_subscriptions: { lifetime: [{ id: 'a1', is_sandbox, purchase_date: '2026-12-01T09:00:00Z', store: 'app_store' }] } },
+  }) as SubscriberResponse;
+  const real = entitlementFrom(bought(false), { allowSandbox: false });
+  assertEquals([real.hasEntitlement, real.expiresAt, real.store, real.sandbox], [true, null, 'app_store', false]);
+  // The same from a test build: no access in production.
+  assertEquals(entitlementFrom(bought(true), { allowSandbox: false }).hasEntitlement, false);
+  assertEquals(entitlementFrom(bought(true), { allowSandbox: true }).sandbox, true);
+});
+
+Deno.test('auth: what the headers alone can tell, before the body is read', () => {
+  const headers = (h: Record<string, string>) => new Headers(h);
+  assertEquals(verifyWebhookHeaders(headers({}), {}), 'not-configured');
+  assertEquals(verifyWebhookHeaders(headers({}), { authHeader: 'Bearer s' }), 'unauthorized');
+  assertEquals(verifyWebhookHeaders(headers({ Authorization: 'Bearer x' }), { authHeader: 'Bearer s' }), 'unauthorized');
+  assertEquals(verifyWebhookHeaders(headers({ Authorization: 'Bearer s' }), { authHeader: 'Bearer s' }), 'ok');
+  assertEquals(verifyWebhookHeaders(headers({ Authorization: 'Bearer s' }), { authHeader: 'Bearer s', signingSecret: 'k' }), 'unauthorized');
+  assertEquals(verifyWebhookHeaders(headers({ 'X-RevenueCat-Webhook-Signature': 't=1,v1=ab' }), { signingSecret: 'k' }), 'ok'); // the value is checked with the body
+});
+
+Deno.test('body: a request body is read only up to the limit', async () => {
+  const request = (body: BodyInit, headers: Record<string, string> = {}) => new Request('http://local/', { method: 'POST', body, headers });
+  assertEquals(await readLimited(request('{"a":1}'), 100), '{"a":1}');
+  assertEquals(await readLimited(request('x'.repeat(101)), 100), null);
+  assertEquals(await readLimited(request('ä'.repeat(60)), 100), null); // bytes, not characters
+  // A stream without a declared length is stopped as soon as it is too long.
+  let pulled = 0;
+  const endless = new ReadableStream<Uint8Array>({ pull(controller) { pulled++; controller.enqueue(new Uint8Array(64)); } });
+  assertEquals(await readLimited(request(endless), 1000), null);
+  assert(pulled < 40, `read ${pulled} chunks`);
+  assertEquals(await readLimited(new Request('http://local/', { method: 'POST' }), 100), '');
 });
 
 // ─── The lookup ──────────────────────────────────────────────────────────

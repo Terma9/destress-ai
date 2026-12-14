@@ -50,7 +50,8 @@ const jsonToBase64Url = (value: unknown) => bytesToBase64Url(text.encode(JSON.st
 
 // ─── Reading an X.509 certificate ────────────────────────────────────────
 // Only what the chain check needs: the signed part, the signature, the
-// public key, the names and the validity dates. Certificates are DER: nested
+// public key, the names, the validity dates, and the extensions (is it a CA,
+// and which purpose markers does it carry). Certificates are DER: nested
 // records of (tag, length, content).
 
 type Der = { tag: number; start: number; contentStart: number; end: number };
@@ -94,6 +95,43 @@ const SIGNATURE_HASH: Record<string, 'SHA-256' | 'SHA-384'> = {
   '2a8648ce3d040303': 'SHA-384', // ecdsa-with-SHA384
 };
 
+/**
+ * Apple marks what its certificates are for with extensions of its own
+ * (checked on 2026-12-14 in Apple's library,
+ * https://github.com/apple/app-store-server-library-node/blob/main/jws_verification.ts):
+ *   - 1.2.840.113635.100.6.11.1 on the certificate that signs App Store
+ *     receipts and server notifications,
+ *   - 1.2.840.113635.100.6.2.1 on the intermediate that issues it.
+ * The same root also stands above certificates for other purposes; without
+ * these markers any of them could sign a "notification".
+ */
+export const APPLE_OID = { signing: '2a864886f76364060b01', intermediate: '2a864886f76364060201' };
+const BASIC_CONSTRAINTS = '551d13'; // 2.5.29.19
+
+/** The extensions of a certificate: which exist, and whether it may issue certificates. */
+function extensions(raw: Uint8Array, fields: Der[]): { oids: Set<string>; isCa: boolean } {
+  const oids = new Set<string>();
+  let isCa = false;
+  const wrapper = fields.find((f) => f.tag === 0xa3); // [3] EXPLICIT, version 3 only
+  if (!wrapper) return { oids, isCa };
+  for (const extension of children(raw, children(raw, wrapper)[0])) {
+    const parts = children(raw, extension); // id, optional "critical", value
+    const id = parts[0];
+    const value = parts[parts.length - 1];
+    if (!id || id.tag !== 0x06 || !value || value.tag !== 0x04) throw new Error('unreadable extension in certificate');
+    const oid = hex(content(raw, id));
+    if (oids.has(oid)) throw new Error('an extension appears twice in a certificate');
+    oids.add(oid);
+    if (oid === BASIC_CONSTRAINTS) {
+      // An OCTET STRING holding SEQUENCE { cA BOOLEAN DEFAULT FALSE, … }.
+      const inner = raw.subarray(value.contentStart, value.end);
+      const first = children(inner, der(inner, 0))[0];
+      isCa = first?.tag === 0x01 && first.end - first.contentStart === 1 && inner[first.contentStart] === 0xff;
+    }
+  }
+  return { oids, isCa };
+}
+
 /** "261214120000Z" (two-digit year) or "20261214120000Z" → milliseconds. */
 function certTime(bytes: Uint8Array, node: Der): number {
   const value = new TextDecoder().decode(content(bytes, node));
@@ -114,6 +152,10 @@ type Certificate = {
   subject: string;
   notBefore: number;
   notAfter: number;
+  /** May it issue certificates (basicConstraints cA)? */
+  isCa: boolean;
+  /** The object identifiers of its extensions, as hex. */
+  extensions: Set<string>;
 };
 
 export function parseCertificate(raw: Uint8Array<ArrayBuffer>): Certificate {
@@ -129,6 +171,7 @@ export function parseCertificate(raw: Uint8Array<ArrayBuffer>): Certificate {
   // The signature is a bit string (one leading byte) holding a record of two integers.
   const signature = raw.subarray(signatureBits.contentStart + 1, signatureBits.end);
   const [r, s] = children(signature, der(signature, 0));
+  const { oids, isCa } = extensions(raw, fields);
   return {
     raw,
     signed: whole(raw, tbs),
@@ -140,6 +183,8 @@ export function parseCertificate(raw: Uint8Array<ArrayBuffer>): Certificate {
     subject: hex(whole(raw, subject)),
     notBefore: certTime(raw, notBefore),
     notAfter: certTime(raw, notAfter),
+    isCa,
+    extensions: oids,
   };
 }
 
@@ -175,12 +220,16 @@ export const normalFingerprint = (value: string) => value.replace(/[^0-9a-f]/gi,
 /**
  * Verifies a JWS from Apple and returns its payload. Throws unless all of
  * this holds:
- *   - the header says ES256 and carries a certificate chain (x5c),
+ *   - the header says ES256 and carries a chain of exactly three
+ *     certificates (x5c): signing certificate, intermediate, root,
  *   - every certificate is valid today and signed by the next one,
- *   - the last one signed itself and has the fingerprint we trust,
- *   - the first one's key verifies the JWS signature.
- * Not checked: revocation of a certificate, and Apple's purpose markers in
- * the certificates (see docs/decisions.md 35).
+ *   - the root signed itself and has the fingerprint we trust,
+ *   - the intermediate is a CA and carries Apple's marker for it, and the
+ *     signing certificate carries Apple's marker for App Store signing
+ *     (APPLE_OID above): other certificates under the same root don't count,
+ *   - the signing certificate's key verifies the JWS signature.
+ * These are the checks of Apple's own library, except one: revocation
+ * (OCSP) is not checked (see docs/decisions.md 35).
  */
 export async function verifyAppleJws(jws: string, rootSha256: string, now = Date.now()): Promise<Record<string, unknown>> {
   const parts = jws.split('.');
@@ -192,7 +241,8 @@ export async function verifyAppleJws(jws: string, rootSha256: string, now = Date
     throw new Error('unreadable JWS header');
   }
   if (header.alg !== 'ES256') throw new Error(`unexpected signature algorithm ${header.alg}`);
-  if (!Array.isArray(header.x5c) || header.x5c.length < 2 || header.x5c.length > 5) throw new Error('missing certificate chain');
+  if (!Array.isArray(header.x5c) || header.x5c.length === 0) throw new Error('missing certificate chain');
+  if (header.x5c.length !== 3 || header.x5c.some((entry) => typeof entry !== 'string')) throw new Error('the certificate chain must be exactly: signing certificate, intermediate, root');
 
   const chain = header.x5c.map((entry) => parseCertificate(base64ToBytes(entry)));
   for (const cert of chain) if (now < cert.notBefore || now > cert.notAfter) throw new Error('a certificate in the chain is not valid at this time');
@@ -201,7 +251,10 @@ export async function verifyAppleJws(jws: string, rootSha256: string, now = Date
   if (!(await signedBy(root, root))) throw new Error('the chain does not end in a root certificate');
   if (!normalFingerprint(rootSha256) || (await fingerprint(root.raw)) !== normalFingerprint(rootSha256)) throw new Error('the chain does not end in the trusted root');
 
-  const leaf = chain[0];
+  const [leaf, intermediate] = chain;
+  if (!root.isCa || !intermediate.isCa) throw new Error('a certificate in the chain may not issue certificates');
+  if (!intermediate.extensions.has(APPLE_OID.intermediate)) throw new Error('the intermediate certificate is not the one for App Store signing');
+  if (leaf.isCa || !leaf.extensions.has(APPLE_OID.signing)) throw new Error('the signing certificate is not one for App Store notifications');
   if (leaf.curve.name !== 'P-256') throw new Error('the signing key is not a P-256 key');
   const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await verifyKey(leaf), base64ToBytes(parts[2]), text.encode(`${parts[0]}.${parts[1]}`));
   if (!ok) throw new Error('the signature does not match');
@@ -307,7 +360,8 @@ export async function sendConsumption(key: AppleApiKey, environment: string | nu
 
 export type AppleConfig = {
   rootSha256: string;
-  bundleId?: string;
+  /** Our app. Apple signs notifications for every app with the same certificates, so this is what makes one "ours". */
+  bundleId: string;
   sampleContentProvided: boolean;
   /** Set only when sending is switched on and the API key is complete. */
   send?: AppleApiKey;
@@ -316,10 +370,10 @@ export type AppleConfig = {
 
 export function appleConfig(env: (name: string) => string | undefined = (name) => Deno.env.get(name)): AppleConfig | null {
   const rootSha256 = env('APPLE_ROOT_CA_SHA256');
-  if (!rootSha256) return null;
-  const bundleId = env('APPLE_BUNDLE_ID') || undefined;
+  const bundleId = env('APPLE_BUNDLE_ID');
+  if (!rootSha256 || !bundleId) return null;
   const [issuerId, keyId, privateKeyPem] = [env('APPLE_ISSUER_ID'), env('APPLE_KEY_ID'), env('APPLE_PRIVATE_KEY')];
-  const send = env('APPLE_SEND_CONSUMPTION') === 'true' && issuerId && keyId && privateKeyPem && bundleId ? { issuerId, keyId, privateKeyPem, bundleId } : undefined;
+  const send = env('APPLE_SEND_CONSUMPTION') === 'true' && issuerId && keyId && privateKeyPem ? { issuerId, keyId, privateKeyPem, bundleId } : undefined;
   return { rootSha256, bundleId, sampleContentProvided: env('APPLE_SAMPLE_CONTENT') !== 'false', send };
 }
 
@@ -334,7 +388,7 @@ type Notification = {
   data?: { bundleId?: string; environment?: string; consumptionRequestReason?: string; signedTransactionInfo?: string; signedRenewalInfo?: string; [key: string]: unknown };
   [key: string]: unknown;
 };
-type Transaction = { transactionId?: string; originalTransactionId?: string; appAccountToken?: string; productId?: string; purchaseDate?: number; [key: string]: unknown };
+type Transaction = { bundleId?: string; transactionId?: string; originalTransactionId?: string; appAccountToken?: string; productId?: string; purchaseDate?: number; [key: string]: unknown };
 
 const iso = (ms: unknown) => (typeof ms === 'number' && Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
@@ -370,7 +424,7 @@ export async function handleNotification(admin: SupabaseClient, config: AppleCon
   if (claimError) return { http: 500, body: { error: 'could not claim the notification' } };
   if (!claimed) {
     const { data: row } = await admin.from('apple_notifications').select('status').eq('notification_uuid', uuid).maybeSingle();
-    if (row?.status === 'processed' || row?.status === 'ignored') return { http: 200, body: { ok: true, duplicate: true, status: row.status } };
+    if (row?.status === 'processed' || row?.status === 'ignored') return { http: 200, body: { ok: true, duplicate: true } };
     return { http: 409, body: { error: 'this notification is being handled right now' } };
   }
 
@@ -378,7 +432,9 @@ export async function handleNotification(admin: SupabaseClient, config: AppleCon
   try {
     const outcome = await prepare(admin, config, notification, data, transaction, now);
     await admin.from('apple_notifications').update({ status: outcome.status, note: outcome.note, processed_at: new Date().toISOString() }).eq('notification_uuid', uuid);
-    return { http: 200, body: { ok: true, status: outcome.status, ...(outcome.request ? { request: outcome.request } : {}) } };
+    // Apple needs the 200 and nothing else. What was decided stays in our tables:
+    // the answer would tell a caller whether an account exists and consented.
+    return { http: 200, body: { ok: true } };
   } catch (err) {
     const note = err instanceof Error ? err.message : String(err);
     console.error('Apple notification failed:', uuid, type, note);
@@ -395,7 +451,8 @@ async function prepare(
   transaction: Transaction | null,
   now: number,
 ): Promise<{ status: 'processed' | 'ignored'; note: string | null; request?: string }> {
-  if (config.bundleId && data.bundleId !== config.bundleId) return { status: 'ignored', note: 'for another app' };
+  // Genuine, but not ours: both the notification and the transaction inside it name their app.
+  if (data.bundleId !== config.bundleId || (transaction && transaction.bundleId !== config.bundleId)) return { status: 'ignored', note: 'for another app' };
   if (notification.notificationType !== 'CONSUMPTION_REQUEST') return { status: 'ignored', note: 'subscription changes reach us through RevenueCat' };
   if (!transaction?.transactionId) throw new Error('a CONSUMPTION_REQUEST without a transaction');
 

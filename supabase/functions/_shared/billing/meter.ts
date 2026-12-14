@@ -12,7 +12,10 @@
  *   2. handler  gets a Meter in place of the trace. A Meter IS a trace (same
  *               id, record, setName), so handlers keep passing it to getLLM /
  *               getEmbedder / getTranscriber as before. getLLM reads its
- *               `level` and picks the cheaper model on "economy".
+ *               `level` and picks the cheaper model on "economy". Before a
+ *               text call is sent, the adapter asks admitInput() whether the
+ *               prompt still fits in the input size the request was admitted
+ *               for; if not, the call is not sent.
  *   3. record   each finished AI call goes to Langfuse tracing (unchanged)
  *               and to the cost log, which also adds its real cost to the
  *               budget counters.
@@ -43,6 +46,8 @@ export type Meter = Trace & {
   readonly feature: string;
   /** "economy" when the user is near their budget: getLLM then uses the cheaper model. */
   readonly level: Level;
+  /** May a prompt of this many bytes be sent? Takes it out of the request's input allowance. */
+  readonly admitInput: (bytes: number) => boolean;
 };
 
 type Background = { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } };
@@ -66,10 +71,31 @@ export class RequestMeter implements Meter {
     private readonly trace: Trace,
     private readonly deps: MeterDeps = defaults,
     readonly level: Level = 'normal',
+    /** Bytes of prompt text the request was admitted for (the estimate's input tokens). */
+    private inputLeft = 0,
   ) {
     this.id = trace.id;
     this.name = feature;
   }
+
+  /**
+   * The budget reserved the request's worst case with at most this much
+   * input. A prompt that needs more is refused before it is sent, so stored
+   * text of any size (memory, titles, summaries: rows the user can write)
+   * can't make a request cost more than was reserved for it.
+   */
+  /** Did a prompt of this request not fit? Then the request's error is "too much text", not "AI unavailable". */
+  refusedInput = false;
+
+  readonly admitInput = (bytes: number): boolean => {
+    if (bytes > this.inputLeft) {
+      this.refusedInput = true;
+      console.error('ai_input_too_large', JSON.stringify({ feature: this.name, bytes, allowed: this.inputLeft }));
+      return false;
+    }
+    this.inputLeft -= bytes;
+    return true;
+  };
 
   get feature() {
     return this.name;
@@ -110,6 +136,9 @@ export class RequestMeter implements Meter {
   }
 }
 
+/** What the app shows when a prompt did not fit the request's input allowance. */
+export const TOO_LARGE_MESSAGE = 'That is too much text for the AI to read at once. Shorten it and try again.';
+
 /**
  * Wraps a traced handler: budget check before, cost log during, release
  * after. GET warm-up pings never reach it (traced() answers them).
@@ -127,8 +156,9 @@ export function metered(
     if (!userId) return Response.json({ error: 'Sign in first.' }, { status: 401 });
 
     let admission: Admission;
+    let need: ReturnType<typeof needOf>;
     try {
-      const need = needOf(feature, await bodyBytes(req));
+      need = needOf(feature, await bodyBytes(req));
       admission = await span('check-budget', () => admit(deps.admin(), userId, need, (deps.models ?? modelNames)()), {
         output: (a) => (a.allowed ? { allowed: true, level: a.level, plan: a.plan, estimate_micro_usd: a.estimate } : { allowed: false, reason: a.reason, plan: a.plan }),
       });
@@ -139,7 +169,7 @@ export function metered(
     }
     if (!admission.allowed) return pausedResponse(admission);
 
-    const meter = new RequestMeter(feature, userId, trace, deps, admission.level);
+    const meter = new RequestMeter(feature, userId, trace, deps, admission.level, need.inputTokens);
     const granted = admission;
     let settled = false;
     /** Runs once, in the background: wait until every call is in the cost log, then drop the estimate. */
@@ -163,6 +193,14 @@ export function metered(
     } catch (err) {
       settle(false);
       throw err;
+    }
+
+    // The handlers answer any failed AI call with "try again". Here trying
+    // again can't help, so the app gets a message that says what would.
+    if (meter.refusedInput && response.status >= 500) {
+      await response.body?.cancel().catch(() => {});
+      settle(false);
+      return Response.json({ error: TOO_LARGE_MESSAGE, code: 'ai_input_too_large' }, { status: 413 });
     }
 
     // A streamed answer is over only after its last chunk.

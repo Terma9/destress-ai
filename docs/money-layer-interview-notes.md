@@ -1,6 +1,6 @@
 # Money layer: likely interview questions, short honest answers
 
-For preparing to talk about this work. Each answer is what I would say in about half a minute; the details are in [money-layer.md](money-layer.md) and [decisions.md](decisions.md) (records 23–37). Numbers marked "measured" come from live calls recorded in the cost log; everything else about RevenueCat, Apple and the usage APIs was tested with fixtures only.
+For preparing to talk about this work. Each answer is what I would say in about half a minute; the details are in [money-layer.md](money-layer.md) and [decisions.md](decisions.md) (records 23–39). Numbers marked "measured" come from live calls recorded in the cost log; everything else about RevenueCat, Apple and the usage APIs was tested with fixtures only.
 
 ## The design
 
@@ -35,7 +35,10 @@ The check and the reservation are one database transaction. `ai_budget_admit()` 
 A hold per request is a row to create, find, settle and expire. Two numbers per user (`spent`, `pending`) do the same job for a budget. The price: I can't see single reservations, and a crashed request leaves its estimate behind. That is cleared 15 minutes after the user's last request.
 
 **What if the estimate is wrong?**
-It is built so it can only be too high: the request body's size bounds the user's input tokens (a token is at least one byte), a fixed allowance covers what the server adds, and the output cap bounds the output. Too high only matters for seconds, until the reservation is removed. The effect is that a user very close to the pause point is refused slightly early.
+It is built so it can only be too high, and that is enforced, not assumed. The output is bounded by the cap. The input is bounded in bytes (a token is at least one byte): the request body's size plus a fixed allowance for what the server adds. Just before a call is sent, the prompt's real size is compared with that; a larger prompt is not sent. My first version only assumed the allowance. A review found the hole: part of the prompt is stored text the user can write (their "memory"), so someone could store a megabyte there and each request would cost about a dollar against a reservation of nine cents. Too high only matters for seconds, until the reservation is removed; the effect is that a user very close to the pause point is refused slightly early.
+
+**What did the review of your own work find?**
+I had two independent reviews run on the finished branch, one on the budget path and one on the webhooks. The three findings that mattered: the estimate hole above; a model without a price row was logged with cost "unknown" and therefore never counted against any budget (now it is charged at the highest current price); and my Apple signature check accepted any certificate under Apple's root, not only the ones Apple marks for App Store signing (now it checks the same markers as Apple's library). All three had tests that passed, because the tests checked what I had thought of. Each fix has a test now that fails without it.
 
 **What happens if recording a cost fails?**
 The user still gets the answer; recording runs in the background. It is retried once with the same request id, which is unique in the table, so a retry can never count twice. If that fails too, a log line `ai_usage_not_recorded` carries all the numbers, and that cost is missing from the user's budget. The next day's reconciliation shows our total below OpenAI's. So a lost row costs a little accuracy for one user and is visible the next day. I chose that over making every answer wait for a database write, or failing a paid-for answer because bookkeeping failed.

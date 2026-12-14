@@ -13,14 +13,14 @@
  * Run: npm run mocks, npm run functions:mock (each in its own terminal), then
  *      npm run test:budget
  */
-import { asServer, asUser, check, createUser, deleteUser, finish, fn, mock, rpc, section, signUp, usageOf, waitFor } from './lib/local.mjs';
+import { asServer, asUser, check, createUser, deleteUser, finish, fn, mock, psql, rpc, section, signUp, usageOf, waitFor } from './lib/local.mjs';
 
 const run = crypto.randomUUID().slice(0, 8);
 let n = 0;
 const requestId = () => `test-budget-${run}-${++n}`;
 
 // A month of our own, far in the future.
-const YEAR = 2040 + Math.floor(Math.random() * 50);
+const YEAR = 3000 + Math.floor(Math.random() * 5000); // far from every other suite's dates, and from earlier runs
 const MONTH = String(1 + Math.floor(Math.random() * 12)).padStart(2, '0');
 const PERIOD = `${YEAR}-${MONTH}-01`;
 /** A moment in the test month: day 1–28, plus seconds into that day. */
@@ -228,7 +228,8 @@ const settled = (userId) => waitFor(async () => {
   return r && r.pending_micro_usd === 0 ? r : null;
 });
 const chat = (user, text = 'A long day, but fine.') => fn(user.token, 'checkin-chat', { messages: [{ role: 'user', content: text }] });
-const lastChat = async (userId) => (await waitFor(async () => (await usageOf(userId)).filter((r) => r.task === 'chat' && r.feature === 'checkin-chat').at(-1) ?? null));
+// The cost row is written after the reply has ended: wait until the n-th chat call of the user is in the log.
+const lastChat = async (userId, n = 1) => (await waitFor(async () => (await usageOf(userId)).filter((r) => r.task === 'chat' && r.feature === 'checkin-chat')[n - 1] ?? null));
 
 section('13) A request through the functions: checked, logged, released');
 const h = await signUp();
@@ -247,7 +248,7 @@ await spendNow(h.id, ECONOMY_AT);
 await mock.reset();
 const economy = await chat(h);
 check('the request is answered as usual', economy.status === 200 && economy.text.length > 0);
-check('by gpt-5.4-mini, as the cost log shows', (await lastChat(h.id))?.model === 'gpt-5.4-mini');
+check('by gpt-5.4-mini, as the cost log shows', (await lastChat(h.id, 2))?.model === 'gpt-5.4-mini');
 check('and as the model provider saw', (await mock.calls()).some((call) => call.path === '/v1/responses' && call.model === 'gpt-5.4-mini'));
 await settled(h.id);
 
@@ -268,8 +269,9 @@ check('still no AI call', (await mock.calls()).length === 0);
 
 section('16) Parallel requests through the functions stay within the limit');
 const k = await signUp();
-// In economy a chat request is estimated at about 12,900 micro-USD. With 40,000 left, 3 fit.
-await spendNow(k.id, PAUSE_AT - 40_000);
+// In economy a chat request is estimated at about 30,900 micro-USD (32,000 bytes of context
+// + the message as input, 1,500 tokens of output, at the cheaper model's price). With 100,000 left, 3 fit.
+await spendNow(k.id, PAUSE_AT - 100_000);
 const parallel = await Promise.all(Array.from({ length: 12 }, () => chat(k, 'Tell me more. [[mock:slow]]')));
 const ok = parallel.filter((r) => r.status === 200).length;
 check('of 12 parallel requests 3 are answered, 9 paused', ok === 3 && parallel.filter((r) => r.status === 429).length === 9, `${ok} answered`);
@@ -293,7 +295,44 @@ const tooFast = searches.find((r) => r.status === 429);
 check('after 30 requests in a minute the next is paused as a burst', searches.slice(0, 30).every((r) => r.status === 200) && tooFast?.json?.reason === 'burst', searches.map((r) => r.status).join(''));
 check('the message asks to wait a minute', /Wait a minute/.test(tooFast?.json?.error ?? ''), tooFast?.json?.error);
 
-section('19) Deleting an account');
+section('19) The demo persona fits the input allowances');
+// The estimate reserves a fixed number of bytes for what the server adds to a
+// prompt (billing/estimate.ts). A real, full account must fit comfortably.
+const p = await signUp();
+await fn(p.token, 'seed-demo', {});
+// The demo comes with last Sunday's analysis; move it back so that a new one is due.
+psql(`update public.analyses set created_at = created_at - interval '8 days' where user_id = '${p.id}'`); // as database owner: the server role has no access to app tables
+await mock.reset();
+const talk = [{ role: 'user', content: 'Work was a lot again today, Markus asked for the report at five.' }];
+const demoCalls = {
+  'checkin-chat': await fn(p.token, 'checkin-chat', { messages: talk }),
+  'untangle-chat': await fn(p.token, 'untangle-chat', { messages: talk, intensity: 6 }),
+  'checkin-complete': await fn(p.token, 'checkin-complete', { messages: [{ role: 'assistant', content: 'How was your day?' }, ...talk] }),
+  'untangle-plan': await fn(p.token, 'untangle-plan', { messages: talk, intensity: 6 }),
+  'deep-dive-generate': await fn(p.token, 'deep-dive-generate', {}),
+};
+const sentDemo = (await mock.calls()).filter((c) => c.path === '/v1/responses');
+check('five features of a full demo account each sent their prompt', sentDemo.length === 5, `${sentDemo.length} calls; HTTP ${Object.values(demoCalls).map((r) => r.status).join(', ')}`);
+// In the order of the calls above; the last is the analysis of all entries (allowance 120,000 bytes).
+const allowances = [32_000, 32_000, 32_000, 40_000, 120_000];
+check('every prompt uses less than half of the allowance of its feature', sentDemo.every((c, i) => c.input_bytes > 1000 && c.input_bytes < allowances[i] / 2), `${sentDemo.map((c) => c.input_bytes).join(', ')} bytes`);
+
+section('20) Stored text cannot make a request cost more than was reserved');
+// A user can write their own profile row. 200,000 characters of "memory" would
+// be 50,000 or more input tokens in every chat request, far above the estimate.
+const q = await signUp();
+const stuffed = await asUser(q.token, 'PATCH', `profiles?id=eq.${q.id}`, { memory: 'remember this. '.repeat(14_000) });
+check('(a user can write a huge memory into their own profile)', stuffed.status < 300, `HTTP ${stuffed.status}`);
+await mock.reset();
+const tooLarge = await chat(q);
+check('the chat request is refused with a clear error (413)', tooLarge.status === 413 && tooLarge.json?.code === 'ai_input_too_large' && /too much text/i.test(tooLarge.json.error), `HTTP ${tooLarge.status} ${tooLarge.text.slice(0, 120)}`);
+check('the prompt was never sent to the model', !(await mock.calls()).some((c) => c.path === '/v1/responses'));
+row = await settled(q.id);
+const refusedCall = (await usageOf(q.id)).find((r) => r.task === 'chat');
+check('it is logged as a failed call that cost 0', refusedCall?.status === 'error' && refusedCall.cost_micro_usd === 0, JSON.stringify(refusedCall ?? null).slice(0, 160));
+check('and nothing stays reserved', row?.pending_micro_usd === 0, JSON.stringify(row));
+
+section('21) Deleting an account');
 await deleteUser(g.id);
 check('removes the user\'s counters', (await counters(g.id)) === undefined);
 check('but keeps the cost rows, without the person', (await asServer('GET', `ai_usage?request_id=like.test-budget-${run}-*&user_id=is.null&select=id`)).data.length > 0);

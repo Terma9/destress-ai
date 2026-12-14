@@ -44,6 +44,20 @@ export function finish() {
 
 // ─── HTTP ────────────────────────────────────────────────────────────────
 
+/**
+ * fetch, tried once more if the connection was dropped before an answer came.
+ * The local gateway now and then closes a kept-alive connection at the very
+ * moment it is reused, mostly when a suite sends 100+ requests at once.
+ */
+async function send(url, init) {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    if (!['ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE'].includes(err?.cause?.code)) throw err;
+    return await fetch(url, init);
+  }
+}
+
 async function parse(res) {
   const text = await res.text();
   let data = null;
@@ -60,13 +74,13 @@ export async function asUser(token, method, path, body, prefer) {
   const headers = { apikey: KEY, 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (prefer) headers.Prefer = prefer;
-  return parse(await fetch(`${URL}/rest/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
+  return parse(await send(`${URL}/rest/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
 }
 
 /** A request with the server-only service role, like the Edge Functions' billing code. */
 export async function asServer(method, path, body, prefer = 'return=representation') {
   const headers = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json', Prefer: prefer };
-  return parse(await fetch(`${URL}/rest/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
+  return parse(await send(`${URL}/rest/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
 }
 
 /** Calls a database function with the service role. Throws on an error, so tests stay short. */
@@ -97,7 +111,7 @@ export async function fn(token, name, body, options = {}) {
 
 /** A fresh anonymous user, like the app creates on first start. (Rate-limited: 30 per hour.) */
 export async function signUp() {
-  const res = await fetch(`${URL}/auth/v1/signup`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: '{}' });
+  const res = await send(`${URL}/auth/v1/signup`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: '{}' });
   const data = await res.json();
   if (!data.access_token) throw new Error(`Anonymous sign-in failed: ${JSON.stringify(data)}`);
   return { token: data.access_token, id: data.user.id };
@@ -106,7 +120,7 @@ export async function signUp() {
 /** A user created by the server, without a login: for tests that need many accounts. */
 export async function createUser() {
   const email = `test-${crypto.randomUUID()}@example.test`;
-  const res = await fetch(`${URL}/auth/v1/admin/users`, {
+  const res = await send(`${URL}/auth/v1/admin/users`, {
     method: 'POST',
     headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, email_confirm: true }),
@@ -117,7 +131,7 @@ export async function createUser() {
 }
 
 export async function deleteUser(id) {
-  await fetch(`${URL}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
+  await send(`${URL}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
 }
 
 // ─── The database, directly ──────────────────────────────────────────────
@@ -148,10 +162,10 @@ export function psqlFails(sql, pattern) {
 
 export const mock = {
   async reset() {
-    await fetch(`${MOCK}/__reset`, { method: 'POST' });
+    await send(`${MOCK}/__reset`, { method: 'POST' });
   },
   async calls() {
-    return (await (await fetch(`${MOCK}/__calls`)).json()).calls;
+    return (await (await send(`${MOCK}/__calls`)).json()).calls;
   },
   /** Stops the test early with instructions when the functions aren't wired to the mock. */
   async require() {

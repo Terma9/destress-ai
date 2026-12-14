@@ -240,9 +240,37 @@ check('the old failed event is processed now', events[lost.id]?.status === 'proc
 check('the fresh one is left to RevenueCat\'s own retries', events[recent.id]?.status === 'failed' && events[recent.id].attempts === 5);
 check('and the user has their subscription', (await rpc('ai_plan_of', { p_user_id: user.id, p_at: new Date().toISOString() })) === 'subscriber');
 
-// ─── 9. Clients ──────────────────────────────────────────────────────────
+// A renewal whose event never arrived: our row says the subscription ran out yesterday.
+section('9) Subscriptions that ran out without an event are read again');
+const DAY_MS = 86_400_000;
+const lapsedRow = (userId) => rpc('apply_entitlement', {
+  p_user_id: userId, p_synced_at: new Date(Date.now() - 3 * DAY_MS).toISOString(), p_has_entitlement: true, p_entitlement_id: 'pro', p_product_id: 'destress_monthly',
+  p_store: 'app_store', p_sandbox: false, p_period_type: 'normal', p_purchased_at: new Date(Date.now() - 31 * DAY_MS).toISOString(),
+  p_expires_at: new Date(Date.now() - DAY_MS).toISOString(), p_grace_expires_at: null, p_unsubscribe_detected_at: null, p_billing_issues_detected_at: null, p_refunded_at: null, p_event_id: null,
+});
+const [renewer, leaver] = await Promise.all([createUser(), createUser()]);
+await Promise.all([lapsedRow(renewer.id), lapsedRow(leaver.id)]);
+const setRc = (id, state) => fetch(`${RC}/__subscriber/${id}`, { method: 'PUT', body: JSON.stringify(state) });
+await setRc(renewer.id, subscriber({ expiresInDays: 29 }));   // RevenueCat knows the renewal
+await setRc(leaver.id, subscriber({ expiresInDays: -1 }));    // really ended
+const planNow = (id) => rpc('ai_plan_of', { p_user_id: id, p_at: new Date().toISOString() });
+check('before: both are on the free plan', (await planNow(renewer.id)) === 'free' && (await planNow(leaver.id)) === 'free');
+const listed = async () => (await rpc('entitlements_to_recheck', { p_limit: 1000 })).map((r) => r.user_id);
+const due = await listed();
+check('both are due for a re-read', due.includes(renewer.id) && due.includes(leaver.id));
+run = await job({ day, steps: ['revenuecat'] });
+const lapsed = run.json?.revenuecat?.lapsed;
+check('the job reports who renewed and who ended', lapsed?.renewed >= 1 && lapsed.ended >= 1 && lapsed.failed === 0, JSON.stringify(lapsed));
+check('the user who had renewed is a subscriber again', (await planNow(renewer.id)) === 'subscriber');
+check('the one who left stays on the free plan', (await planNow(leaver.id)) === 'free');
+const after = await listed();
+check('neither is read a second time', !after.includes(renewer.id) && !after.includes(leaver.id));
+check('clients can\'t call the list', (await asUser(someone.token, 'POST', 'rpc/entitlements_to_recheck', {})).status >= 400);
+await Promise.all([renewer, leaver].map((u) => deleteUser(u.id)));
 
-section('9) Clients see none of it');
+// ─── 10. Clients ─────────────────────────────────────────────────────────
+
+section('10) Clients see none of it');
 check('reconciliation_runs is not readable', (await asUser(someone.token, 'GET', 'reconciliation_runs?select=day&limit=1')).status >= 400);
 check('reconciliation_differences is not readable', (await asUser(someone.token, 'GET', 'reconciliation_differences?select=id&limit=1')).status >= 400);
 check('ai_usage_daily can\'t be called', (await asUser(someone.token, 'POST', 'rpc/ai_usage_daily', { p_day: day })).status >= 400);

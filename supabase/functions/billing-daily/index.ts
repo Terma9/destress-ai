@@ -16,15 +16,17 @@
  *      and stores every number that doesn't match (_shared/billing/reconcile.ts).
  *   2. Cost check: was the day's AI cost unusual (in total, for a feature,
  *      for one user)? Plus a forecast of the month (_shared/billing/anomaly.ts).
- *   3. RevenueCat inbox: handles events that are still open, e.g. because
- *      RevenueCat's API was down longer than its own retries last.
+ *   3. RevenueCat: handles events that are still open in the inbox, e.g.
+ *      because RevenueCat's API was down longer than its own retries last,
+ *      and re-reads users whose subscription ran out without an event since
+ *      (a lost renewal would otherwise leave a paying user on the free plan).
  * Each step reports its own result; one failing doesn't stop the others.
  * Running it twice for the same day is safe: results are replaced.
  */
 import { adminClient } from '../_shared/billing/admin.ts';
 import { checkCosts } from '../_shared/billing/anomaly.ts';
 import { reconcileConfig, reconcileDay, yesterday } from '../_shared/billing/reconcile.ts';
-import { retryOpenEvents, revenueCatConfig } from '../_shared/billing/revenuecat.ts';
+import { recheckLapsed, retryOpenEvents, revenueCatConfig } from '../_shared/billing/revenuecat.ts';
 import { sameString } from '../_shared/billing/secret.ts';
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -71,7 +73,8 @@ export default {
     }
 
     if (runs('revenuecat')) try {
-      result.revenuecat = await retryOpenEvents(admin, revenueCatConfig());
+      const config = revenueCatConfig();
+      result.revenuecat = { ...(await retryOpenEvents(admin, config)), lapsed: await recheckLapsed(admin, config) };
     } catch (err) {
       failed = true;
       result.revenuecat = { error: message(err) };

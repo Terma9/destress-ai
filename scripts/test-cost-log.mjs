@@ -58,6 +58,20 @@ const snapshot = (await rpc('record_ai_usage', { p_request_id: id('e'), p_user_i
 check('a dated snapshot name ("…-2026-04-23") is priced like its model', snapshot.cost_micro_usd === 12_200, snapshot.cost_micro_usd);
 const unknown = (await rpc('record_ai_usage', { p_request_id: id('f'), p_user_id: user.id, p_feature: 'test', p_task: 'chat', p_model: `unknown-${run}`, p_input_tokens: 1000 }))[0];
 check('a model without a price is logged with cost null, not dropped', unknown.cost_micro_usd === null && unknown.inserted === true);
+const lookalike = (await rpc('record_ai_usage', { p_request_id: id('f2'), p_user_id: user.id, p_feature: 'test', p_task: 'chat', p_model: `${MODEL}-pro`, p_input_tokens: 1000 }))[0];
+check('a different model whose name only starts the same ("…-pro") is NOT priced like it', lookalike.cost_micro_usd === null, lookalike.cost_micro_usd);
+
+// The budget must not depend on somebody remembering to add a price row.
+const forgotten = await createUser();
+const { data: current } = await asServer('GET', 'model_prices?valid_to=is.null&select=input_per_mtok,output_per_mtok');
+const highest = (column) => Math.max(...current.map((p) => p[column]));
+const worst = Math.ceil((2000 * highest('input_per_mtok') + 1000 * highest('output_per_mtok')) / 1_000_000);
+await rpc('record_ai_usage', { p_request_id: id('f3'), p_user_id: forgotten.id, p_feature: 'test', p_task: 'chat', p_model: `unknown-${run}`, p_input_tokens: 2000, p_output_tokens: 1000 });
+const spentOf = async (userId) => (await asServer('GET', `ai_budget_periods?user_id=eq.${userId}&select=spent_micro_usd`)).data?.[0]?.spent_micro_usd;
+check('but it still counts against the budget, at the highest current price', (await spentOf(forgotten.id)) === worst && worst > 0, `${await spentOf(forgotten.id)} vs ${worst}`);
+await rpc('ai_budget_resync', { p_period_start: `${new Date().toISOString().slice(0, 7)}-01` });
+check('and rebuilding the counters from the log counts it the same way', (await spentOf(forgotten.id)) === worst, await spentOf(forgotten.id));
+await deleteUser(forgotten.id);
 
 section('3) The same call is stored once');
 const again = await record({ p_request_id: id('a'), p_user_id: user.id, p_input_tokens: 999_999, p_output_tokens: 999_999 });
@@ -92,6 +106,7 @@ const del = await asServer('DELETE', `ai_usage?request_id=eq.${id('a')}`);
 check('the server role cannot delete a row', del.status === 403 || del.status === 401, `HTTP ${del.status}`);
 check('not even the database owner can change a row (trigger)', psqlFails(`update public.ai_usage set cost_micro_usd = 0 where request_id = '${id('a')}'`, /append-only/));
 check('not even the database owner can delete a row (trigger)', psqlFails(`delete from public.ai_usage where request_id = '${id('a')}'`, /append-only/));
+check('nor empty the table (TRUNCATE)', psqlFails('truncate public.ai_usage', /append-only/));
 check('the row is unchanged', (await usageOf(user.id)).find((r) => r.request_id === id('a')).cost_micro_usd === 12_200);
 
 section('6) Deleting an account keeps the cost, without the person');

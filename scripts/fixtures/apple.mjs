@@ -19,7 +19,9 @@ const CHAINS = {
   // Like Apple's: signing certificate, intermediate, root.
   test: { key: 'leaf.key', x5c: ['leaf.pem', 'inter.pem', 'root.pem'] },
   // A valid chain, but under a root we don't trust.
-  forged: { key: 'other-leaf.key', x5c: ['other-leaf.pem', 'other-root.pem'] },
+  forged: { key: 'other-leaf.key', x5c: ['other-leaf.pem', 'other-inter.pem', 'other-root.pem'] },
+  // Under the trusted root, but a certificate for another purpose (no App Store signing marker).
+  otherPurpose: { key: 'unmarked-leaf.key', x5c: ['unmarked-leaf.pem', 'inter.pem', 'root.pem'] },
   // The right certificates, signed with somebody else's key.
   wrongKey: { key: 'other-leaf.key', x5c: ['leaf.pem', 'inter.pem', 'root.pem'] },
 };

@@ -22,14 +22,14 @@ import { createOpenAIEmbedder, createOpenAIProvider, createOpenAITranscriber } f
 import type { Embedder, LLMProvider, RecordCall, Transcriber } from './types.ts';
 
 export type { AICall, BilledUsage, ChatMessage, ChatTask, Embedder, JsonTask, LLMProvider, ReasoningEffort, RecordCall, Transcriber } from './types.ts';
-export { IncompleteResponseError } from './types.ts';
+export { IncompleteResponseError, InputTooLargeError } from './types.ts';
 
 /**
  * Anything that records AI calls, e.g. a Langfuse trace. The meter
  * (billing/meter.ts) also carries the user's budget level: on "economy" the
  * cheaper model answers.
  */
-type Recorder = { record: RecordCall; level?: 'normal' | 'economy' };
+type Recorder = { record: RecordCall; level?: 'normal' | 'economy'; admitInput?: (bytes: number) => boolean };
 
 /** The configured model names, in one place: getLLM uses them, and so does the budget's cost estimate. */
 export function modelNames() {
@@ -63,6 +63,7 @@ export function getLLM(trace?: Recorder): LLMProvider {
         extractModel: economy ? models.economy : models.extract,
         analysisModel: economy ? models.economy : models.analysis,
         record: trace?.record,
+        admitInput: trace?.admitInput,
       });
     default:
       throw new Error(`Unknown LLM_PROVIDER "${provider}".`);

@@ -8,8 +8,9 @@
  *
  * Not called by the app and not by a user: there is no login here
  * (`verify_jwt = false`). The proof of origin is Apple's signature, checked
- * against the root certificate configured in APPLE_ROOT_CA_SHA256; without
- * that setting everything is refused.
+ * against the root certificate configured in APPLE_ROOT_CA_SHA256, and the
+ * app it is for must be APPLE_BUNDLE_ID; without both settings everything
+ * is refused.
  *
  * Only CONSUMPTION_REQUEST leads to work: the answer Apple asks for within
  * 12 hours is prepared and stored (_shared/billing/apple.ts). It is sent
@@ -17,6 +18,7 @@
  */
 import { adminClient } from '../_shared/billing/admin.ts';
 import { appleConfig, handleNotification } from '../_shared/billing/apple.ts';
+import { readLimited } from '../_shared/billing/body.ts';
 
 /** A notification is a few KB of signed text. */
 const MAX_BYTES = 256 * 1024;
@@ -27,12 +29,12 @@ export default {
 
     const config = appleConfig();
     if (!config) {
-      console.error('apple-notifications: APPLE_ROOT_CA_SHA256 is not set; refusing all notifications.');
+      console.error('apple-notifications: APPLE_ROOT_CA_SHA256 and APPLE_BUNDLE_ID must both be set; refusing all notifications.');
       return Response.json({ error: 'Notifications are not configured.' }, { status: 503 });
     }
 
-    const raw = await req.text();
-    if (raw.length > MAX_BYTES) return Response.json({ error: 'Too large.' }, { status: 413 });
+    const raw = await readLimited(req, MAX_BYTES);
+    if (raw === null) return Response.json({ error: 'Too large.' }, { status: 413 });
     let signedPayload: unknown;
     try {
       signedPayload = (JSON.parse(raw) as { signedPayload?: unknown })?.signedPayload;

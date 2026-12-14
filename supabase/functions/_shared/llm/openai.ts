@@ -19,6 +19,7 @@ import {
   type ChatTask,
   type Embedder,
   IncompleteResponseError,
+  InputTooLargeError,
   type JsonSchema,
   type JsonTask,
   type LLMProvider,
@@ -41,6 +42,12 @@ const EXTENSIONS: Record<string, string> = {
 type Common = {
   apiKey: string;
   record?: RecordCall;
+  /**
+   * Asked before every text call with the size of everything that will be
+   * sent, in bytes. Answering false stops the call before it costs anything
+   * (billing/meter.ts: the request was admitted for a certain input size).
+   */
+  admitInput?: (bytes: number) => boolean;
   /** Another API address: the EU data-residency endpoint, a proxy, or the mock used in tests. */
   baseURL?: string;
   fetch?: typeof fetch;
@@ -198,6 +205,19 @@ export function createOpenAITranscriber(config: Common & { model: string }): Tra
   };
 }
 
+const utf8 = new TextEncoder();
+/**
+ * The size of a prompt in bytes: instructions, messages and (for structured
+ * output) the schema. A token is at least one byte, so this is an upper
+ * bound on the input tokens the call can be billed for.
+ */
+export function promptBytes(system: string, messages: ChatMessage[], schema?: unknown): number {
+  let bytes = utf8.encode(system).length;
+  for (const m of messages) bytes += utf8.encode(m.content).length;
+  if (schema !== undefined) bytes += utf8.encode(JSON.stringify(schema)).length;
+  return bytes;
+}
+
 export function createOpenAIProvider(
   config: Common & {
     chatModel: string;
@@ -239,6 +259,8 @@ export function createOpenAIProvider(
       let error: string | undefined;
       let finished = false;
       try {
+        const bytes = promptBytes(system, messages);
+        if (config.admitInput && !config.admitInput(bytes)) throw new InputTooLargeError(bytes);
         const stream = await client.responses.create({
           model: models.chat,
           instructions: system,
@@ -341,6 +363,8 @@ export function createOpenAIProvider(
         ...(incomplete ? { incomplete } : {}),
       });
       try {
+        const bytes = promptBytes(system, messages, schema);
+        if (config.admitInput && !config.admitInput(bytes)) throw new InputTooLargeError(bytes);
         const response = await client.responses.create({
           model: models[task],
           instructions: system,

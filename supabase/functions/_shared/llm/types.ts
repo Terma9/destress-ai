@@ -25,6 +25,17 @@ export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | '
  * The model stopped before it was done, because it hit the output cap
  * (`max_output_tokens`) or a content filter. The tokens it used are billed anyway.
  */
+/**
+ * The prompt is larger than the request was admitted for (billing/estimate.ts).
+ * Thrown BEFORE the call is sent, so nothing is spent.
+ */
+export class InputTooLargeError extends Error {
+  constructor(readonly bytes: number) {
+    super(`This request is too large for the AI (${bytes} bytes of text).`);
+    this.name = 'InputTooLargeError';
+  }
+}
+
 export class IncompleteResponseError extends Error {
   constructor(readonly reason: string) {
     super(`The model stopped early (${reason}).`);

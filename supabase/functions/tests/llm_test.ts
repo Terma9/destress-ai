@@ -9,8 +9,8 @@
  */
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { limitsFor, MAX_OUTPUT_TOKENS } from '../_shared/llm/limits.ts';
-import { createOpenAIEmbedder, createOpenAIProvider, createOpenAITranscriber } from '../_shared/llm/openai.ts';
-import { type AICall, IncompleteResponseError } from '../_shared/llm/types.ts';
+import { createOpenAIEmbedder, createOpenAIProvider, createOpenAITranscriber, promptBytes } from '../_shared/llm/openai.ts';
+import { type AICall, IncompleteResponseError, InputTooLargeError } from '../_shared/llm/types.ts';
 import { streamText } from '../_shared/stream.ts';
 
 // ─── A fake OpenAI ───────────────────────────────────────────────────────
@@ -269,4 +269,37 @@ Deno.test('transcribe: records the audio duration it is billed by', async () => 
   const transcriber = createOpenAITranscriber({ apiKey: 'test', model: 'gpt-transcribe', record: (c) => calls.push(c), fetch: fake.fetch });
   assertEquals(await transcriber.transcribe({ audio: new Uint8Array([1, 2, 3]), mimeType: 'audio/webm' }), 'Hello.');
   assertEquals(calls[0].billed?.audioMs, 12400);
+});
+
+// ─── The prompt size ─────────────────────────────────────────────────────
+
+Deno.test('prompt size: bytes of instructions, messages and schema (an upper bound on the input tokens)', () => {
+  assertEquals(promptBytes('abc', [{ role: 'user', content: 'de' }]), 5);
+  assertEquals(promptBytes('ä', [{ role: 'user', content: '😀' }]), 2 + 4); // UTF-8 bytes, not characters
+  assertEquals(promptBytes('', [], { type: 'object' }), JSON.stringify({ type: 'object' }).length);
+});
+
+Deno.test('prompt size: a prompt that is not admitted is never sent, and is recorded as a failed call that cost nothing', async () => {
+  const asked: number[] = [];
+  const calls: AICall[] = [];
+  const fake = fakeFetch(() => json(jsonResponse()));
+  const llm = createOpenAIProvider({
+    apiKey: 'test', chatModel: 'gpt-test', extractModel: 'gpt-test', analysisModel: 'gpt-test',
+    record: (call) => calls.push(call),
+    fetch: fake.fetch,
+    admitInput: (bytes) => (asked.push(bytes), bytes <= 1000),
+  });
+  const huge = 'x'.repeat(5000);
+  await assertRejects(() => llm.generateJson({ task: 'extract', system: huge, messages: [{ role: 'user', content: 'hi' }], schemaName: 'checkin', schema: { type: 'object' } }), InputTooLargeError);
+  await assertRejects(async () => {
+    for await (const _ of llm.streamChat({ task: 'checkin', system: huge, messages: [{ role: 'user', content: 'hi' }] })) { /* nothing arrives */ }
+  }, InputTooLargeError);
+  assertEquals(fake.sent.length, 0);
+  assertEquals(asked, [5002 + JSON.stringify({ type: 'object' }).length, 5002]);
+  assertEquals(calls.length, 2);
+  assert(calls.every((c) => c.error?.includes('too large') && !c.billed));
+
+  // A prompt that fits is sent as before.
+  await llm.generateJson({ task: 'extract', system: 'short', messages: [{ role: 'user', content: 'hi' }], schemaName: 'checkin', schema: { type: 'object' } });
+  assertEquals(fake.sent.length, 1);
 });

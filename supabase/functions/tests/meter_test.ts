@@ -314,13 +314,25 @@ Deno.test('metered: a handler that throws still releases its reservation', async
   assertEquals(named('ai_budget_release').length, 1);
 });
 
-Deno.test('metered: a failed release is retried once and then left to the database (never throws)', async () => {
+Deno.test('metered: a release the database refused is retried once and then left to the database (never throws)', async () => {
   const { trace } = fakeTrace();
-  const { deps, named } = fakeAdmin({ ai_budget_release: () => ({ error: { message: 'connection lost' } }) });
+  // "40001": two transactions got in each other's way; the statement was rolled back.
+  const { deps, named } = fakeAdmin({ ai_budget_release: () => ({ error: { message: 'could not serialize access', code: '40001' } }) });
   const handler = metered('checkin-chat', () => Promise.resolve(Response.json({ ok: true })), deps);
   assertEquals((await handler(post(), ctx(), trace)).status, 200);
   await settle();
   assertEquals(named('ai_budget_release').length, 2);
+});
+
+Deno.test('metered: a release that may or may not have arrived is NOT sent again (it would release twice)', async () => {
+  for (const answer of [() => ({ error: { message: 'TypeError: fetch failed', code: '' } }), () => Promise.reject(new Error('The operation timed out'))]) {
+    const { trace } = fakeTrace();
+    const { deps, named } = fakeAdmin({ ai_budget_release: answer });
+    const handler = metered('checkin-chat', () => Promise.resolve(Response.json({ ok: true })), deps);
+    assertEquals((await handler(post(), ctx(), trace)).status, 200);
+    await settle();
+    assertEquals(named('ai_budget_release').length, 1);
+  }
 });
 
 Deno.test('metered: anything but POST goes straight to the handler (405), without a budget check', async () => {
@@ -343,8 +355,8 @@ Deno.test('metered: without a user there is nobody to book the cost on (401)', a
 // ─── The worst-case estimate ─────────────────────────────────────────────
 
 Deno.test("estimate: input = the feature's context allowance + the request size; output = the caps", () => {
-  assertEquals(needOf('checkin-chat', 500), { model: 'chat', inputTokens: 8_500, outputTokens: MAX_OUTPUT_TOKENS['chat:checkin'], audioMs: 0 });
-  assertEquals(needOf('deep-dive-generate', 2), { model: 'analysis', inputTokens: 30_002, outputTokens: MAX_OUTPUT_TOKENS['json:deep_dives'], audioMs: 0 });
+  assertEquals(needOf('checkin-chat', 500), { model: 'chat', inputTokens: 32_500, outputTokens: MAX_OUTPUT_TOKENS['chat:checkin'], audioMs: 0 });
+  assertEquals(needOf('deep-dive-generate', 2), { model: 'analysis', inputTokens: 120_002, outputTokens: MAX_OUTPUT_TOKENS['json:deep_dives'], audioMs: 0 });
 });
 
 Deno.test('estimate: a raised output cap raises the estimate with it', () => {
@@ -352,8 +364,8 @@ Deno.test('estimate: a raised output cap raises the estimate with it', () => {
   assertEquals(needOf('checkin-chat', 0, env).outputTokens, 4000);
 });
 
-Deno.test('estimate: a voice recording is bounded by its size (1 byte = at most 1 ms)', () => {
-  assertEquals(needOf('transcribe', 120_000), { model: null, inputTokens: 0, outputTokens: 0, audioMs: 120_000 });
+Deno.test('estimate: a voice recording is bounded by its size (1 byte = at most 2 ms)', () => {
+  assertEquals(needOf('transcribe', 120_000), { model: null, inputTokens: 0, outputTokens: 0, audioMs: 240_000 });
 });
 
 Deno.test('estimate: features without a text call need no token estimate', () => {
@@ -380,4 +392,48 @@ Deno.test('estimate: the body size comes from Content-Length, or from the body i
   const chunked = new Request('http://local/', { method: 'POST', body: new Blob(['héllo']).stream(), duplex: 'half' } as RequestInit);
   assertEquals(await bodyBytes(chunked), 6);
   assertEquals(await chunked.text(), 'héllo'); // the handler can still read it
+});
+
+Deno.test('estimate: a function that makes one of two kinds of call is estimated with the larger cap', () => {
+  // untangle-chat answers as Calm Now or as Stress Solving; raising one cap must raise the estimate.
+  assertEquals(needOf('untangle-chat', 0).outputTokens, Math.max(MAX_OUTPUT_TOKENS['chat:solve'], MAX_OUTPUT_TOKENS['chat:calm']));
+  const env = (name: string) => (name === 'LLM_MAX_OUTPUT_TOKENS_CHAT_CALM' ? '4000' : undefined);
+  assertEquals(needOf('untangle-chat', 0, env).outputTokens, 4000);
+});
+
+// ─── The input allowance ─────────────────────────────────────────────────
+
+Deno.test('input: a request may send as many bytes of prompt as it was admitted for, in total', () => {
+  // deno-lint-ignore no-explicit-any
+  const meter = new RequestMeter('checkin-chat', 'user-9', { id: 't', record() {}, setName() {} } as any, fakeAdmin().deps, 'normal', 10_000);
+  assert(meter.admitInput(6_000));
+  assert(meter.admitInput(4_000));
+  assert(!meter.admitInput(1)); // used up
+});
+
+Deno.test('input: when a prompt did not fit, the handler answer "try again" becomes a clear 413', async () => {
+  const fake = fakeAdmin();
+  const handler = metered('checkin-chat', (_req, _ctx, meter) => {
+    meter.admitInput(10_000_000);
+    return Promise.resolve(Response.json({ error: 'The AI is not available right now. Try again in a moment.' }, { status: 502 }));
+  }, fake.deps);
+  const res = await handler(post(), ctx(), { id: 't', record() {}, setName() {} } as never);
+  assertEquals(res.status, 413);
+  assertEquals((await res.json()).code, 'ai_input_too_large');
+  await settle();
+  assertEquals(fake.named('ai_budget_release').length, 1); // the reservation is given back
+});
+
+Deno.test('input: the allowance handed to the handler is the estimate: context + request size', async () => {
+  const fake = fakeAdmin();
+  const size = JSON.stringify({ messages: [] }).length;
+  let answers: boolean[] = [];
+  const handler = metered('checkin-chat', (_req, _ctx, meter) => {
+    answers = [meter.admitInput(FEATURES['checkin-chat'].context), meter.admitInput(size), meter.admitInput(1)];
+    return Promise.resolve(Response.json({ ok: true }));
+  }, fake.deps);
+  await handler(post(), ctx(), { id: 't', record() {}, setName() {} } as never);
+  assertEquals(answers, [true, true, false]);
+  assertEquals(fake.named('ai_budget_admit')[0].params.p_input_tokens, FEATURES['checkin-chat'].context + size);
+  await settle();
 });

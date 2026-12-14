@@ -198,7 +198,10 @@ const server = createServer(async (req, res) => {
     }
 
     const body = JSON.parse(raw.toString('utf8') || '{}');
-    calls.push({ path, model: body.model, max_output_tokens: body.max_output_tokens ?? null, reasoning: body.reasoning ?? null, stream: body.stream === true });
+    // input_bytes: the size of everything that counts as input (instructions, messages, schema).
+    const texts = [body.instructions ?? '', ...(Array.isArray(body.input) ? body.input.map((m) => m.content ?? '') : [body.input ?? '']), body.text?.format?.schema ? JSON.stringify(body.text.format.schema) : ''];
+    const inputBytes = texts.reduce((sum, text) => sum + Buffer.byteLength(typeof text === 'string' ? text : JSON.stringify(text)), 0);
+    calls.push({ path, model: body.model, max_output_tokens: body.max_output_tokens ?? null, reasoning: body.reasoning ?? null, stream: body.stream === true, input_bytes: inputBytes });
     if (path === '/v1/responses') return await responses(body, res);
     if (path === '/v1/embeddings') return embeddings(body, res);
     json(res, 404, { error: { message: `The mock has no ${path}.` } });

@@ -91,17 +91,17 @@ Three rules hold everywhere:
 
 1. **Money is whole micro-USD** (1 USD = 1,000,000). No decimals, so no rounding surprises when thousands of small costs are added. Euro appears only in reports, with the exchange rate written next to it.
 2. **Clients can't touch money data.** Every money table has row-level security with no policy for users and no grant to them; only the Edge Functions (service role) read and write. The one exception: a user may read their own `entitlements` row and manage their own refund-data consent.
-3. **The cost log is append-only.** A trigger refuses updates and deletes, also for the database owner. A correction is a new row or a new price row, never a changed one.
+3. **The cost log is append-only.** Triggers refuse updates, deletes and TRUNCATE, also for the database owner. A correction is a new row or a new price row, never a changed one.
 
 ## 3. One request, step by step
 
 Example: a user sends a message in the check-in chat.
 
-1. **Admit.** `metered('checkin-chat', …)` asks the database once: `ai_budget_admit()`. It calculates nothing itself; it passes the request's worst-case cost (request size + the server's context allowance + the output cap, at list prices, here about 9 cents). The database locks the user's counter row and the day's global row, and admits the request only if *spent + pending + this estimate* still fits. The estimate is added to `pending`. The answer says: allowed, and on which level.
+1. **Admit.** `metered('checkin-chat', …)` asks the database once: `ai_budget_admit()`. It calculates nothing itself; it passes the request's worst-case cost (request size + the server's context allowance + the output cap, at list prices, here about 21 cents). The database locks the user's counter row and the day's global row, and admits the request only if *spent + pending + this estimate* still fits. The estimate is added to `pending`. The answer says: allowed, and on which level.
    - **normal**: the configured model (gpt-5.5).
    - **economy** (free plan from 50 % of the budget, subscribers from 80 %): the cheaper model (gpt-5.4-mini, about 11 % of the cost). The user notices nothing else.
    - **paused** (200 % of the budget, more than 30 requests in a minute, or the global daily budget used up): HTTP 429 with a sentence the app shows as it is, for example "You've used up this month's AI allowance. It starts again on the 1st of next month." The handler never runs.
-2. **Call.** The handler calls OpenAI with `max_output_tokens` for its task (section 4).
+2. **Call.** The handler calls OpenAI with `max_output_tokens` for its task (section 4). Just before the prompt is sent, its size in bytes is compared with the input the request was admitted for (a token is at least one byte). A prompt that doesn't fit is not sent; the app gets HTTP 413 "That is too much text for the AI to read at once." This matters because part of every prompt is stored text the user can write themselves (memory, titles, summaries): without the check a user could store a megabyte there and have each request cost far more than was reserved for it.
 3. **Record.** When the call has finished (for a streamed answer: after the last chunk), one row goes to `ai_usage`: tokens, audio milliseconds, duration, status, the trace id, and the cost. The database calculates the cost from the price row that was valid at that moment and adds it to the user's `spent` in the same transaction. This happens in the background; the user's answer doesn't wait for it.
 4. **Release.** The estimate is taken out of `pending`. What stays is the real cost, here about 0.7 cents.
 
@@ -129,13 +129,13 @@ What a cut-off call does: a chat reply delivers the text so far; a structured an
 
 ## 5. Subscriptions, reconciliation, statistics, refunds, alerts
 
-**Subscriptions (item 5).** RevenueCat sends a webhook for every change. The function checks the shared secret (and RevenueCat's signature, if configured), stores the event under its id, and then asks RevenueCat's API for the user's current state. Only that answer is stored in `entitlements`. So an event arriving twice, late or out of order does no harm: the second copy is recognised by its id, and a late one triggers a fresh read that returns today's truth. A stored state is replaced only by a newer one. The budget reads the plan from there: an active entitlement means plan `subscriber` (€3.00 budget instead of €1.00). A refund ends access at once.
+**Subscriptions (item 5).** RevenueCat sends a webhook for every change. The function checks the shared secret (and RevenueCat's signature, if configured), stores the event under its id, and then asks RevenueCat's API for the user's current state. Only that answer is stored in `entitlements`. So an event arriving twice, late or out of order does no harm: the second copy is recognised by its id, and a late one triggers a fresh read that returns today's truth. A stored state is replaced only by a newer one. Once a day the job also re-reads every user whose subscription ran out without RevenueCat having been asked since: if the event of a renewal was lost, this finds the new period. The budget reads the plan from there: an active entitlement means plan `subscriber` (€3.00 budget instead of €1.00). A refund ends access at once.
 
 **Reconciliation (item 6).** Once a day `billing-daily` compares yesterday's cost log, per model, with three outside numbers: OpenAI's usage API (requests and tokens), OpenAI's costs API (dollars) and Langfuse (total tokens). Small differences are tolerated (for example 200 tokens or 1 %). Everything else is stored with the day, the model, our number and theirs. The job never corrects anything; it reports.
 
 **Statistics (item 7).** SQL functions over the cost log and the RevenueCat events: usage and cost per feature and per user, the distribution (median, p90, p99, the share of the top 10 % of users), revenue and margin per user. `npm run stats` prints them. They use numbers only, never conversation content.
 
-**Refund requests (item 8).** Apple may ask for "consumption information" when a customer requests a refund, and wants the answer within 12 hours. `apple-notifications` verifies Apple's signature and certificate chain, stores the notification once, and prepares the answer from what the database knows: did the user consent, was the subscription granted, how much AI did they use since the purchase. Not delivered or never used → refund in full; used a little → refund the unused part; used half a month's AI budget or more → decline. Without consent nothing is prepared for sending, as Apple requires. Sending is switched off by default.
+**Refund requests (item 8).** Apple may ask for "consumption information" when a customer requests a refund, and wants the answer within 12 hours. `apple-notifications` verifies Apple's signature and certificate chain (exactly three certificates up to the pinned root, with Apple's markers for "App Store signing" on the first two, as Apple's own library checks), accepts only notifications for our bundle id, stores the notification once, and prepares the answer from what the database knows: did the user consent, was the subscription granted, how much AI did they use since the purchase. Not delivered or never used → refund in full; used a little → refund the unused part; used half a month's AI budget or more → decline. Without consent nothing is prepared for sending, as Apple requires. Sending is switched off by default.
 
 **Alerts and forecast (item 9).** The daily job also asks: was yesterday unusual? It compares the day's total cost and each feature's cost with the 28 days before, and each user with the other users of that day, using the robust z-score (distance from the median, counted in median distances; threshold 3.5). An alert also needs a minimum amount ($1), so small numbers stay quiet. The month's forecast adds the days so far and draws the remaining days at random from them, 2,000 times; it reports the middle and an 80 % range.
 
@@ -152,7 +152,8 @@ The full records are in [decisions.md](decisions.md), 23–37. The ones that sha
 | A cheaper model before a pause | Quality drops silently near the budget, and the cheaper model's quality was not evaluated |
 | The webhook is only a signal | One extra API call to RevenueCat per event, and a dependency on RevenueCat's API being up (events are retried) |
 | Reconciliation reports, never corrects | A person has to look at a difference. An automatic correction would hide the bug that caused it |
-| Our own signature check for Apple instead of Apple's library | No revocation check and no check of Apple's purpose markers in the certificates |
+| Our own signature check for Apple instead of Apple's library | The same checks as the library except one: no revocation check (OCSP). About 200 lines of our own to keep correct |
+| The estimate's input size is enforced, not assumed | Estimates are 2–3 times larger than a measured-average bound would be, and a request with an unusually long prompt is refused (413) rather than run |
 | Robust z-score instead of a fixed threshold or a forecasting library | It needs a week of history, and it knows nothing about weekly rhythm or growth |
 | No double-entry ledger | Fine while we only spend against a budget. Selling prepaid credits would need one |
 
@@ -166,14 +167,16 @@ The full records are in [decisions.md](decisions.md), 23–37. The ones that sha
 | An AI call is cut off by its cap | Billed and logged as `incomplete`; chat shows the text so far, structured answers return an error | `select task, count(*) from ai_usage where status = 'incomplete' group by 1` |
 | Writing the cost row fails | One retry with the same request id (the id is unique, so a retry can't double-count). Then a log line `ai_usage_not_recorded` with all the numbers. The user's answer is not affected; this cost is missing from the budget | The next day's reconciliation shows our numbers below OpenAI's |
 | The function crashes after the AI call, before the write | The row is lost; the estimate stays in `pending` and is cleared 15 minutes after the user's last admission | Reconciliation, as above |
-| Releasing the estimate fails | One retry, then a log line `ai_budget_not_released`; cleared after 15 minutes like above. Until then the user has a little less budget | Function log |
-| A model without a price row | The row is stored with cost `null` and counted as "unpriced" | `ai_usage_daily(day)` returns `unpriced_calls`; the reconciliation against OpenAI's costs shows the gap |
+| Releasing the estimate fails | Retried once if the database answered with an error. After a timeout it is not sent again (nobody knows whether it arrived, and releasing twice would take away another request's reservation). Log line `ai_budget_not_released`; cleared after 15 minutes like above. Until then the user has a little less budget | Function log |
+| A prompt is larger than what was reserved (for example a huge stored memory) | The call is not sent. Logged as an `error` call with cost 0; the app gets 413 with a message | Function log: `ai_input_too_large` with feature and sizes |
+| A model without a price row | The log row has cost `null` and counts as "unpriced". The budget is still charged, at the highest current price of any model, so a forgotten price row can't switch the limits off | `ai_usage_daily(day)` returns `unpriced_calls`; the reconciliation against OpenAI's costs shows the gap. Fix: add the price row |
 | OpenAI changes a price | Add a price row with its start date (`set_model_price`). Old rows keep their old cost | Reconciliation against the costs API shows a difference until then |
-| The counters drift from the log | `ai_budget_resync(month)` rebuilds `spent` from the cost log | Compare the two sums |
+| The counters drift from the log | `ai_budget_resync(month)` rebuilds `spent` from the cost log (it locks the counters for the milliseconds it takes) | Compare the two sums |
+| A renewal's webhook never arrives | Our row says the subscription ran out. The daily job re-reads such users from RevenueCat once and finds the new period | `billing-daily` answer: `revenuecat.lapsed` |
 | A webhook arrives twice | The second copy finds its event id already stored and is answered 200 without doing anything | Tested: `npm run test:entitlements` |
 | Webhooks arrive out of order | Each one triggers a fresh read from RevenueCat, and a stored state is only replaced by a newer one | Tested |
 | RevenueCat's API is down when a webhook arrives | The event is stored, marked failed and answered 500, so RevenueCat retries (five times in about 80 minutes). After that the daily job retries open events, up to 20 times | `revenuecat_events` with status `failed` |
-| A forged webhook or notification | RevenueCat: wrong secret or signature → 401. Apple: signature or certificate chain doesn't lead to the pinned root → 401 | Tested |
+| A forged webhook or notification | RevenueCat: wrong secret or signature → 401. Apple: the signature or the chain doesn't lead to the pinned root, or the certificates are not the ones for App Store signing → 401. A genuine notification for another app is stored and ignored | Tested |
 | The daily job doesn't run | Nothing breaks. Reconciliation, alerts and forecast are missing for that day; `npm run stats` says "not run for any day" | Run it by hand for the day: `{ "day": "YYYY-MM-DD" }` |
 | One source of the reconciliation fails | Stored as `failed` for that source; the other sources and the other steps still run | `reconciliation_runs` |
 | Deploying migrations and functions not together | For the minutes in between, AI requests are refused (old functions miss the old counter, or new functions miss the budget). Fails closed, not open | Deploy both in one go, at a quiet hour |
@@ -191,15 +194,15 @@ npm run functions:mock        # terminal 2: the Edge Functions, talking to the f
 
 | Command | What it checks | Checks |
 |---|---|---:|
-| `npm run test:unit` | Deno unit tests of caps, metering, RevenueCat, reconciliation, Apple, alerts | 130 |
+| `npm run test:unit` | Deno unit tests of caps, metering, RevenueCat, reconciliation, Apple, alerts | 142 |
 | `npm run check:functions` | Type check of all Edge Functions | |
-| `npm run test:money` | The seven suites below, one after the other | 322 |
-| `npm run test:cost-log` | Every call is logged once with the right cost; the log can't be changed; clients see nothing | 59 |
-| `npm run test:budget` | Admit, levels, pause messages, burst, global budget, 20 parallel requests | 73 |
-| `npm run test:entitlements` | Webhook security, duplicates, order, refunds, transfers, retries | 57 |
+| `npm run test:money` | The seven suites below, one after the other | 347 |
+| `npm run test:cost-log` | Every call is logged once with the right cost; the log can't be changed; clients see nothing | 63 |
+| `npm run test:budget` | Admit, levels, pause messages, burst, global budget, 20 parallel requests, prompt size | 80 |
+| `npm run test:entitlements` | Webhook security, duplicates, order, refunds, transfers, retries | 61 |
 | `npm run test:reconciliation` | Matching numbers, each kind of difference, a failing source | 40 |
 | `npm run test:stats` | The statistics functions against hand-calculated values | 37 |
-| `npm run test:apple` | Signature and chain, consent, each answer, duplicates | 36 |
+| `npm run test:apple` | Signature and chain, consent, each answer, duplicates | 39 |
 | `npm run test:alerts` | A spike, the day after, an empty day, the forecast | 20 |
 
 These are free: the functions talk to local fakes that answer with fixed token counts.
@@ -235,7 +238,7 @@ Nothing of this was deployed. In order:
    | `OPENAI_ADMIN_KEY`, `OPENAI_PROJECT_ID` | an Admin key (the normal key can't read usage) | for reconciliation |
    | `LANGFUSE_PROJECT_ID` | next to the Langfuse keys already set | for reconciliation |
    | `COST_ALERT_WEBHOOK_URL` | where alerts are posted, e.g. a Slack incoming webhook | optional |
-   | `APPLE_ROOT_CA_SHA256`, `APPLE_BUNDLE_ID` | fingerprint of "Apple Root CA - G3"; the app's bundle id | for refund requests |
+   | `APPLE_ROOT_CA_SHA256`, `APPLE_BUNDLE_ID` | fingerprint of "Apple Root CA - G3"; the app's bundle id. Both are required: without either, every notification is refused | for refund requests |
    | `APPLE_SEND_CONSUMPTION`, `APPLE_ISSUER_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | only to actually send answers to Apple | later |
 
 3. **Schedule the daily job.** Supabase's documented way is `pg_cron` + `pg_net`, with the address and the secret kept in Vault. Run once in the SQL editor of the real project:
@@ -271,6 +274,9 @@ Nothing of this was deployed. In order:
 - The budget numbers (€1.00 free, €3.00 subscriber, pause at 200 %) are a first proposal derived from that report.
 - The cheaper model was measured for cost and checked for "every feature works", not for quality.
 - The caps come from 37 live calls.
+- The input allowances per feature (32,000 bytes for a chat prompt, 120,000 for Weekly Insights) are about four times what the demo account needs. They were checked on the fakes only; a real user with very long entries could meet the 413. Raise `context` in `_shared/billing/estimate.ts` if that happens (the estimate rises with it).
+- A reservation that is never released (a crashed function, a release that timed out) is dropped 15 minutes after the *last* admission on that counter. For one user that is soon. On the global day counter, which sees an admission every few seconds once there is traffic, it stays until midnight UTC. It errs on the safe side (a little less room), and each one is at most one request's estimate; many crashes on one day would add up. A reservation table with its own expiry would fix it; that was decided against for now (decision 28).
+- Audio is estimated at 2 ms per byte (4 kbit/s or more). A recording at a lower bitrate would be under-estimated; the real cost is still recorded.
 - Alert and reconciliation thresholds are defaults, not tuned on real data.
 - Revenue in the statistics is an estimate from RevenueCat's events (price minus the tax and commission percentages RevenueCat sends). Good for margins, not for bookkeeping.
 - Four of the app's six original end-to-end suites describe an older version of the app (they were already out of date on `main`); see the progress log.
@@ -294,6 +300,7 @@ All facts about outside services were read in the official documentation on 2026
 
 **Apple**
 - Notification format and `CONSUMPTION_REQUEST`: https://developer.apple.com/documentation/appstoreservernotifications/notificationtype , `…/responsebodyv2decodedpayload` , https://developer.apple.com/documentation/appstoreserverapi/jwstransactiondecodedpayload
+- Which certificates count (exactly three; markers 1.2.840.113635.100.6.11.1 on the signing certificate and 1.2.840.113635.100.6.2.1 on the intermediate; bundle id and environment are compared): Apple's own library, https://github.com/apple/app-store-server-library-node/blob/main/jws_verification.ts
 - Send Consumption Information (v2 endpoint, 202, the five body fields, 12 hours, consent): https://developer.apple.com/documentation/appstoreserverapi/send-consumption-information , `…/consumptionrequest`
 - Commission (30 %, 15 % in the Small Business Program): https://developer.apple.com/app-store/small-business-program/
 

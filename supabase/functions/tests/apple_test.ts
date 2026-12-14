@@ -11,6 +11,7 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import {
   appleConfig,
+  APPLE_OID,
   appStoreToken,
   consumptionAnswer,
   type Evidence,
@@ -48,6 +49,28 @@ Deno.test('certificate: the fields the chain check needs are read from the DER',
   assertEquals(inter.issuer, root.subject);
   assertEquals(root.issuer, root.subject);
   assert(leaf.notBefore < Date.now() && leaf.notAfter > Date.now());
+  // Who may issue certificates, and Apple's purpose markers.
+  assertEquals([leaf.isCa, inter.isCa, root.isCa], [false, true, true]);
+  assert(leaf.extensions.has(APPLE_OID.signing) && !leaf.extensions.has(APPLE_OID.intermediate));
+  assert(inter.extensions.has(APPLE_OID.intermediate) && !inter.extensions.has(APPLE_OID.signing));
+  assert(!parseCertificate(bytes(b64('unmarked-leaf.pem'))).extensions.has(APPLE_OID.signing));
+  assertEquals(parseCertificate(bytes(b64('not-a-ca.pem'))).isCa, false);
+});
+
+Deno.test('JWS: only certificates made for App Store signing count, not every certificate of the root', async () => {
+  // Each of these chains is correctly signed all the way up to the trusted root.
+  // A certificate of the same CA for another purpose:
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'unmarked-leaf.key', ['unmarked-leaf.pem', 'inter.pem', 'root.pem']), ROOT), Error, 'not one for App Store notifications');
+  // The right kind of signing certificate, issued by an intermediate for another purpose:
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'under-unmarked-leaf.key', ['under-unmarked-leaf.pem', 'unmarked-inter.pem', 'root.pem']), ROOT), Error, 'intermediate certificate is not the one');
+  // Issued by a certificate that may not issue certificates at all:
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'under-not-a-ca-leaf.key', ['under-not-a-ca-leaf.pem', 'not-a-ca.pem', 'root.pem']), ROOT), Error, 'may not issue certificates');
+});
+
+Deno.test('JWS: the chain is exactly signing certificate, intermediate, root', async () => {
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'leaf.key', ['leaf.pem', 'inter.pem']), ROOT), Error, 'exactly');
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'leaf.key', ['leaf.pem', 'inter.pem', 'root.pem', 'root.pem']), ROOT), Error, 'exactly');
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'leaf.key', ['leaf.pem']), ROOT), Error, 'exactly');
 });
 
 Deno.test('JWS: a payload signed with the trusted chain is returned', async () => {
@@ -60,7 +83,7 @@ Deno.test('JWS: a payload signed with the trusted chain is returned', async () =
 });
 
 Deno.test('JWS: another root, another key, a changed payload or a changed signature are refused', async () => {
-  const forged = await sign({ a: 1 }, 'other-leaf.key', ['other-leaf.pem', 'other-root.pem']);
+  const forged = await sign({ a: 1 }, 'other-leaf.key', ['other-leaf.pem', 'other-inter.pem', 'other-root.pem']);
   await assertRejects(() => verifyAppleJws(forged, ROOT), Error, 'trusted root');
   const wrongKey = await sign({ a: 1 }, 'other-leaf.key');
   await assertRejects(() => verifyAppleJws(wrongKey, ROOT), Error, 'signature does not match');
@@ -69,13 +92,15 @@ Deno.test('JWS: another root, another key, a changed payload or a changed signat
   await assertRejects(() => verifyAppleJws(`${h}.${b64url(new TextEncoder().encode('{"a":1}'))}.${b64url(new Uint8Array(64))}`, ROOT), Error, 'signature does not match');
 });
 
-Deno.test('JWS: a chain that skips the intermediate, or puts a stranger on top, is refused', async () => {
-  // Leaf followed directly by the root: the root did not sign the leaf.
-  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'leaf.key', ['leaf.pem', 'root.pem']), ROOT), Error, 'chain is broken');
+Deno.test('JWS: a chain whose links did not sign each other is refused', async () => {
+  // The intermediate replaced by the root: the root did not sign the leaf.
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'leaf.key', ['leaf.pem', 'root.pem', 'root.pem']), ROOT), Error, 'chain is broken');
   // A foreign leaf under our intermediate and root.
   await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'other-leaf.key', ['other-leaf.pem', 'inter.pem', 'root.pem']), ROOT), Error, 'chain is broken');
-  // A chain that ends in the intermediate: not a root.
-  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'leaf.key', ['leaf.pem', 'inter.pem']), ROOT), Error, 'root');
+  // A chain that ends in an intermediate: not a root.
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'leaf.key', ['leaf.pem', 'inter.pem', 'inter.pem']), ROOT), Error, 'chain is broken');
+  // A foreign chain with our root appended would need our root's signature on their intermediate.
+  await assertRejects(async () => verifyAppleJws(await sign({ a: 1 }, 'other-leaf.key', ['other-leaf.pem', 'other-inter.pem', 'root.pem']), ROOT), Error, 'chain is broken');
 });
 
 Deno.test('JWS: certificates must be valid at the time of the check', async () => {
@@ -177,8 +202,10 @@ Deno.test('send: anything but 202 throws with Apple\'s answer', async () => {
   await assertRejects(() => sendConsumption(key, 'Production', '1', consumptionAnswer(evidence(), true).body!, refuse), Error, 'HTTP 400');
 });
 
-Deno.test('config: nothing without a trusted root; sending only with the switch and a complete key', () => {
+Deno.test('config: nothing without a trusted root AND our bundle id; sending only with the switch and a complete key', () => {
   assertEquals(appleConfig(() => undefined), null);
+  assertEquals(appleConfig((name) => (name === 'APPLE_ROOT_CA_SHA256' ? 'AB:CD' : undefined)), null);
+  assertEquals(appleConfig((name) => (name === 'APPLE_BUNDLE_ID' ? 'com.example.destress' : undefined)), null);
   const env: Record<string, string> = { APPLE_ROOT_CA_SHA256: 'AB:CD', APPLE_BUNDLE_ID: 'com.example.destress', APPLE_ISSUER_ID: 'i', APPLE_KEY_ID: 'k', APPLE_PRIVATE_KEY: 'pem' };
   const off = appleConfig((name) => env[name])!;
   assertEquals([off.rootSha256, off.bundleId, off.sampleContentProvided, off.send], ['AB:CD', 'com.example.destress', true, undefined]);

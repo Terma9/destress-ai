@@ -54,9 +54,8 @@ const SIGNATURE_TOLERANCE_S = 300;
  *     where v1 = HMAC-SHA256("<t>.<raw body>") with the signing secret.
  */
 export async function verifyWebhook(headers: Headers, rawBody: string, secrets: WebhookSecrets, now = Date.now()): Promise<'ok' | 'unauthorized' | 'not-configured'> {
-  if (!secrets.authHeader && !secrets.signingSecret) return 'not-configured';
-
-  if (secrets.authHeader && !sameString(headers.get('Authorization') ?? '', secrets.authHeader)) return 'unauthorized';
+  const early = verifyWebhookHeaders(headers, secrets);
+  if (early !== 'ok') return early;
 
   if (secrets.signingSecret) {
     const parts = Object.fromEntries((headers.get('X-RevenueCat-Webhook-Signature') ?? '').split(',').map((p) => p.trim().split('=') as [string, string]));
@@ -65,6 +64,17 @@ export async function verifyWebhook(headers: Headers, rawBody: string, secrets: 
     if (Math.abs(now / 1000 - timestamp) > SIGNATURE_TOLERANCE_S) return 'unauthorized'; // a replayed old request
     if (!sameString(parts.v1.toLowerCase(), await hmacHex(secrets.signingSecret, `${parts.t}.${rawBody}`))) return 'unauthorized';
   }
+  return 'ok';
+}
+
+/**
+ * The part of the check that needs no body, so a caller without the secret
+ * is turned away before anything of their request is read.
+ */
+export function verifyWebhookHeaders(headers: Headers, secrets: WebhookSecrets): 'ok' | 'unauthorized' | 'not-configured' {
+  if (!secrets.authHeader && !secrets.signingSecret) return 'not-configured';
+  if (secrets.authHeader && !sameString(headers.get('Authorization') ?? '', secrets.authHeader)) return 'unauthorized';
+  if (secrets.signingSecret && !headers.get('X-RevenueCat-Webhook-Signature')) return 'unauthorized';
   return 'ok';
 }
 
@@ -128,6 +138,8 @@ export type SubscriberResponse = {
   subscriber: {
     entitlements?: Record<string, SubscriberEntitlement>;
     subscriptions?: Record<string, SubscriberSubscription>;
+    /** One-time purchases: per product, one record per purchase. */
+    non_subscriptions?: Record<string, { id?: string; is_sandbox?: boolean | null; store?: string | null; purchase_date?: string | null }[]>;
   };
 };
 
@@ -157,7 +169,9 @@ const accessEnd = (e: SubscriberEntitlement) => (e.expires_date === null ? null 
  * so nothing here decides "active or not": we store the dates, and the
  * database compares them with the clock whenever it is asked.
  * If the user has several entitlements, the one that lasts longest counts.
- * A sandbox purchase (a test build) counts only if allowed.
+ * A sandbox purchase (a test build) counts only if allowed. Whether it was
+ * one is on the purchase behind the entitlement: a subscription, or a
+ * one-time purchase (`non_subscriptions`, e.g. a lifetime product).
  */
 export function entitlementFrom(response: SubscriberResponse, options: { entitlementId?: string; allowSandbox: boolean }): EntitlementState {
   const syncedAt = new Date(response.request_date_ms ?? response.request_date).toISOString();
@@ -166,9 +180,15 @@ export function entitlementFrom(response: SubscriberResponse, options: { entitle
     purchasedAt: null, expiresAt: null, graceExpiresAt: null, unsubscribeDetectedAt: null, billingIssuesDetectedAt: null, refundedAt: null,
   };
   const subscriptions = response.subscriber?.subscriptions ?? {};
+  const oneTime = response.subscriber?.non_subscriptions ?? {};
   const candidates = Object.entries(response.subscriber?.entitlements ?? {})
     .filter(([id]) => !options.entitlementId || id === options.entitlementId)
-    .map(([id, entitlement]) => ({ id, entitlement, subscription: subscriptions[entitlement.product_identifier] ?? {} }))
+    .map(([id, entitlement]) => {
+      const subscription: SubscriberSubscription | undefined = subscriptions[entitlement.product_identifier];
+      // The one-time purchase that granted it: the latest of that product.
+      const purchase = [...(oneTime[entitlement.product_identifier] ?? [])].sort((a, b) => (time(b.purchase_date) ?? 0) - (time(a.purchase_date) ?? 0))[0];
+      return { id, entitlement, subscription: subscription ?? (purchase ? { store: purchase.store, is_sandbox: purchase.is_sandbox } : {}) };
+    })
     .filter(({ subscription }) => options.allowSandbox || subscription.is_sandbox !== true)
     // Lifetime first, then the latest end.
     .sort((a, b) => (accessEnd(b.entitlement) ?? Infinity) - (accessEnd(a.entitlement) ?? Infinity));
@@ -223,7 +243,7 @@ export function revenueCatConfig(env: (name: string) => string | undefined = (na
 /**
  * Reads one user's state from RevenueCat and stores it (if newer than what
  * we have). Returns whether it was stored. Used by the webhook and by the
- * daily job, which re-reads users whose subscription ran out without an event.
+ * daily job (recheckLapsed below).
  */
 export async function syncUser(admin: SupabaseClient, config: RevenueCatConfig, userId: string, eventId: string | null): Promise<{ stored: boolean; state: EntitlementState }> {
   const state = entitlementFrom(await fetchSubscriber(userId, config), config);
@@ -357,6 +377,37 @@ export async function retryOpenEvents(
     if (http === 200 && body.status === 'processed') summary.processed++;
     else if (http === 200) summary.ignored++;
     else summary.failed++;
+  }
+  return summary;
+}
+
+/**
+ * The second safety net, run by the daily job: users whose subscription ran
+ * out according to our row, and who were not read from RevenueCat since
+ * then. Usually they simply didn't renew, and the re-read confirms it. But
+ * if a renewal's event never reached us, our row says "ran out" for someone
+ * who paid: the re-read finds the new period. Each user is read once per
+ * lapse: after it, the row's synced_at is later than the end.
+ */
+export async function recheckLapsed(
+  admin: SupabaseClient,
+  config: RevenueCatConfig | null,
+  options: { limit?: number; now?: number } = {},
+): Promise<{ found: number; renewed: number; ended: number; failed: number } | { skipped: string }> {
+  if (!config) return { skipped: 'REVENUECAT_API_KEY is not set' };
+  const { data, error } = await admin.rpc('entitlements_to_recheck', { p_limit: options.limit ?? 200, p_now: new Date(options.now ?? Date.now()).toISOString() });
+  if (error) throw new Error(`entitlements_to_recheck failed: ${error.message}`);
+  const summary = { found: (data ?? []).length, renewed: 0, ended: 0, failed: 0 };
+  for (const row of (data ?? []) as { user_id: string }[]) {
+    try {
+      const { state } = await syncUser(admin, config, row.user_id, null);
+      const end = state.hasEntitlement ? (state.expiresAt === null ? Infinity : Math.max(Date.parse(state.expiresAt), state.graceExpiresAt ? Date.parse(state.graceExpiresAt) : 0)) : 0;
+      if (end > (options.now ?? Date.now())) summary.renewed++;
+      else summary.ended++;
+    } catch (err) {
+      summary.failed++;
+      console.error('recheckLapsed: reading a user failed:', err instanceof Error ? err.message : String(err));
+    }
   }
   return summary;
 }
